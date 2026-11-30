@@ -505,6 +505,12 @@ html.dark #xhz-safe-delete-panel #xhz-del-backup-btn {
   color: #5eead4 !important;
   border-color: rgba(45, 212, 191, 0.45) !important;
 }
+html.dark #xhz-safe-delete-panel code {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffe4e6 !important;
+  padding: 1px 6px !important;
+  border-radius: 5px !important;
+}
 html.dark #xhz-user-auth-banner {
   background: #13182b !important;
   border-color: rgba(129, 140, 248, 0.28) !important;
@@ -945,6 +951,11 @@ main a[href^="mailto:"] {
 .dark #xhz-week-minutes-chart .xhz-chart-val { fill: #e2e8f0; }
 .dark #xhz-week-minutes-chart .xhz-chart-zero-bar { fill: rgba(148,163,184,.25); }
 .dark #xhz-week-minutes-chart .xhz-chart-goal-lbl { fill: #fcd34d; }
+.dark #xhz-wr-week-svg text[fill="#44403c"] { fill: #e2e8f0 !important; }
+.dark #xhz-wr-week-svg text[fill="#57534e"] { fill: #cbd5e1 !important; }
+.dark #xhz-wr-week-svg text[fill="#b45309"] { fill: #fcd34d !important; }
+.dark #xhz-wr-week-svg text[fill="#0d9488"] { fill: #5eead4 !important; }
+.dark #xhz-wr-week-svg rect[fill="#d6d3d1"] { fill: rgba(148, 163, 184, 0.28) !important; }
 .dark #xhz-hanzi-writer-target svg path[fill="#1c1917"],
 .dark #xhz-hanzi-writer-target svg path[fill="#1C1917"],
 .dark #xhz-hanzi-writer-target svg path[fill="rgb(28, 25, 23)"],
@@ -5377,6 +5388,33 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           txt.includes('main span:has(> span.text-caption)') &&
           acSrc.includes('firstSec.parentNode.insertBefore(panel, firstSec)')
         );
+      });
+      await runCheck('w60-dark-safe-delete-code-and-weekly-report-svg', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('html.dark #xhz-safe-delete-panel code') &&
+          txt.includes('.dark #xhz-wr-week-svg text[fill="#44403c"]') &&
+          txt.includes('.dark #xhz-wr-week-svg rect[fill="#d6d3d1"]')
+        );
+      });
+      await runCheck('w60-mobile-safe-clamped-grids-in-dynamic-pages', () => {
+        const dvSrc = typeof renderDictationDetailPage === 'function' ? renderDictationDetailPage.toString() : '';
+        const wrSrc = typeof renderWeeklyStudyReportPage === 'function' ? renderWeeklyStudyReportPage.toString() : '';
+        const phSrc = typeof renderProgressOrHabitPage === 'function' ? renderProgressOrHabitPage.toString() : '';
+        const chSrc = typeof renderCharacterDetailPage === 'function' ? renderCharacterDetailPage.toString() : '';
+        return Boolean(
+          dvSrc.includes('minmax(min(320px,100%),1fr)') &&
+          wrSrc.includes('minmax(min(300px,100%),1fr)') &&
+          phSrc.includes('minmax(min(280px,100%),1fr)') &&
+          phSrc.includes('repeat(7,minmax(0,1fr))') &&
+          chSrc.includes('minmax(min(280px,100%),1fr)')
+        );
+      });
+      await runCheck('w60-srs-grade-bar-minmax-zero', () => {
+        const rsSrc = typeof renderReviewSessionPage === 'function' ? renderReviewSessionPage.toString() : '';
+        return Boolean(rsSrc.includes('repeat(4,minmax(0,1fr))'));
       });
     } finally {
       window.__xhzDiagRunning = false;
@@ -11252,7 +11290,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       <div style="margin-bottom:16px;">
         <a href="/tra-chu" style="color:#0d9488;font-weight:600;text-decoration:none;">← Quay lại Từ điển</a>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;background:#fff;color:#1c1917;border:1px solid #e7e5e4;border-radius:20px;padding:24px;box-shadow:0 4px 20px rgba(0,0,0,0.04);">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:24px;background:#fff;color:#1c1917;border:1px solid #e7e5e4;border-radius:20px;padding:24px;box-shadow:0 4px 20px rgba(0,0,0,0.04);">
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid #f5f5f4;padding:16px;">
           <div id="xhz-hanzi-writer-target" style="width:200px;height:200px;background:#fafaf9;border:2px dashed #d6d3d1;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:110px;font-family:'Noto Serif SC',serif;color:#1c1917;">
             ${escapeHtml(ch)}
@@ -13204,7 +13242,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         </div>
 
         <!-- 2-Column Layout: Left (Video + Dictation Workspace) | Right (Danh sách câu) -->
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:24px;align-items:start;">
           <!-- Left Column -->
           <div style="grid-column:span 1;min-width:0;display:flex;flex-direction:column;gap:16px;" id="xhz-dict-left-col">
             <!-- Video Container -->
@@ -14687,7 +14725,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           <input id="xhz-srs-mn-input" type="text" maxlength="280" aria-label="Nhập mẹo nhớ cho thẻ đang ôn" placeholder="Ghi mẹo nhớ nhanh cho ${escape(item.hanzi)}..." style="flex:1;min-width:200px;max-width:360px;padding:8px 12px;border-radius:10px;border:1px solid #d6d3d1;font-size:13.5px;" />
           <button type="submit" id="xhz-srs-mn-save" style="padding:8px 14px;border-radius:10px;border:none;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">Lưu</button>
         </form>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px;">
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:18px;">
           ${[['again', 'Quên', '1 phút', '1'], ['hard', 'Khó', '10 phút', '2'], ['good', 'Tốt', `${goodDays} ngày`, '3'], ['easy', 'Dễ', `${Math.max(4, goodDays)} ngày`, '4']].map(([grade, label, interval, keyHint]) => `<button class="xhz-srs-grade" data-grade="${grade}" data-key="${keyHint}" disabled style="${buttonStyle}opacity:0.5;padding:12px 4px;">${label}<div style="font-size:11px;margin-top:4px;">${interval} · [${keyHint}]</div></button>`).join('')}
         </div>
         <div id="xhz-srs-kbd-hint" style="margin-top:12px;font-size:12px;color:#78716c;">⌨️ Phím tắt: <strong>Space</strong> lật thẻ · <strong>R</strong> nghe lại · <strong>M</strong> mẹo nhớ · <strong>1–4</strong> chấm mức nhớ</div>`;
@@ -15172,7 +15210,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           <div id="xhz-sh-stage" style="padding:24px;border-radius:18px;border:1px solid #99f6e4;background:#f0fdfa;text-align:center;margin-bottom:20px;"></div>
 
           <h2 style="font-size:16px;font-weight:800;color:#1c1917;margin:0 0 12px 0;">📋 Danh sách mẫu câu Shadowing</h2>
-          <div id="xhz-sh-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+          <div id="xhz-sh-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px;"></div>
         </div>
       </div>
     `;
@@ -15499,10 +15537,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               </div>
             </div>
           ` : `
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-bottom:22px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:18px;margin-bottom:22px;">
               <div id="xhz-week-tracker" style="padding:18px;border-radius:16px;border:1px solid #e7e5e4;background:#fafaf9;">
                 <h3 style="font-size:16px;font-weight:800;color:#1c1917;margin:0 0 12px 0;">📅 Lịch học tuần này (T2 → CN)</h3>
-                <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center;">
+                <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;">
                   ${weekPills.map(wp => `
                     <div title="${wp.iso}: ${wp.mins} phút" style="padding:10px 4px;border-radius:12px;background:${wp.isDone ? '#ea580c' : '#fff'};color:${wp.isDone ? '#fff' : '#78716c'};border:1px solid ${wp.isDone ? '#ea580c' : '#e7e5e4'};font-weight:800;font-size:13px;">
                       <div>${wp.lbl}</div>
@@ -16280,7 +16318,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:20px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;margin-bottom:20px;">
             <div style="padding:18px;border-radius:16px;border:1px solid #e7e5e4;background:#fafaf9;">
               <h2 style="font-size:16px;font-weight:800;color:#1c1917;margin:0 0 10px 0;">📈 Biểu Đồ Thời Lượng Học 7 Ngày Trong Tuần</h2>
               <svg id="xhz-wr-week-svg" role="img" aria-label="Biểu đồ số phút học 7 ngày trong tuần" viewBox="0 0 420 120" style="width:100%;height:auto;max-height:145px;display:block;overflow:visible;">
