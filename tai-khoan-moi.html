@@ -7,7 +7,7 @@
   <title>Đăng nhập - Học tiếng Trung</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="Đăng nhập và đồng bộ phiên tài khoản học tiếng Trung.">
-  <link rel="canonical" href="https://hoctiengtrungquoc.vercel.app/tai-khoan-moi/">
+  <link rel="canonical" href="https://hoctiengtrungquoc.vercel.app/tai-khoan-moi">
   <style>
     :root {
       color-scheme: light dark;
@@ -156,9 +156,17 @@
       if (error) status.textContent = error.message;
     };
 
+    function clearLocalAuthKeys() {
+      try {
+        ["xiehanzi_access_token", "sb_access_token", "httq_user", "httq_user_id", "httq_real_auth"].forEach((k) => localStorage.removeItem(k));
+      } catch (_e) {}
+    }
+
     logout.onclick = async () => {
+      clearLocalAuthKeys();
       const { error } = await client.auth.signOut();
       if (error) status.textContent = error.message;
+      updateUI(null);
     };
 
     function updateUI(session) {
@@ -168,11 +176,21 @@
         : "Chưa đăng nhập";
       login.hidden = !!user;
       logout.hidden = !user;
+      if (!user) {
+        clearLocalAuthKeys();
+        return;
+      }
       if (user && session?.access_token) {
         try {
           const meta = user.user_metadata || {};
           const displayName = meta.full_name || meta.name || user.email.split("@")[0];
           const avatar = meta.avatar_url || meta.picture || "";
+          let currentStreak = 0;
+          try {
+            const prevUser = JSON.parse(localStorage.getItem("httq_user") || "{}");
+            const prevProg = JSON.parse(localStorage.getItem("httq_progress_v2") || "{}");
+            currentStreak = Number(prevProg.longestStreak || prevUser.streak || 0) || 0;
+          } catch (_stErr) {}
           const userObj = {
             id: user.id,
             _id: user.id,
@@ -183,7 +201,7 @@
             avatar: avatar,
             role: "user",
             isGuest: false,
-            streak: 5
+            streak: currentStreak
           };
           localStorage.setItem("xiehanzi_access_token", session.access_token);
           localStorage.setItem("sb_access_token", session.access_token);

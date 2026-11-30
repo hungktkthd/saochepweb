@@ -1793,7 +1793,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         [...stHist, ...pHist].forEach(h => {
           if (h && (h.paperId || h.at)) hMap.set(`${h.paperId || 'test'}-${h.at || ''}`, h);
         });
-        prog.examHistory = Array.from(hMap.values()).slice(0, 60);
+        prog.examHistory = Array.from(hMap.values())
+          .sort((a, b) => (Date.parse(b && b.at ? b.at : '') || 0) - (Date.parse(a && a.at ? a.at : '') || 0))
+          .slice(0, 60);
       }
       const dictProg = JSON.parse(localStorage.getItem('httq_dictation_progress') || '{}');
       if (dictProg && typeof dictProg === 'object') {
@@ -1864,21 +1866,29 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         localStorage.setItem('httq_game_high_scores', JSON.stringify(prog.gameHighScores));
       }
       try {
-        const curSt = JSON.parse(localStorage.getItem('httq_state') || '{"masteredChars":{},"savedWords":{},"examCount":0,"history":[]}') || {};
+        const curSt = getLocalState() || { masteredChars: {}, savedWords: {}, examCount: 0, history: [] };
         const mergedMc = { ...(curSt.masteredChars || {}), ...(prog.masteredChars || {}) };
         const mergedSw = { ...(curSt.savedWords || {}), ...(prog.savedWords || {}) };
+        if (Array.isArray(prog.__removedWords) && prog.__removedWords.length > 0) {
+          prog.__removedWords.forEach(rw => {
+            delete mergedMc[rw];
+            delete mergedSw[rw];
+          });
+        }
         const hMap = new Map();
         [...(Array.isArray(curSt.history) ? curSt.history : []), ...(Array.isArray(prog.examHistory) ? prog.examHistory : [])].forEach(h => {
           if (h && (h.paperId || h.at)) hMap.set(`${h.paperId || 'test'}-${h.at || ''}`, h);
         });
-        const mergedHist = Array.from(hMap.values()).slice(0, 60);
-        localStorage.setItem('httq_state', JSON.stringify({
+        const mergedHist = Array.from(hMap.values())
+          .sort((a, b) => (Date.parse(b && b.at ? b.at : '') || 0) - (Date.parse(a && a.at ? a.at : '') || 0))
+          .slice(0, 60);
+        saveLocalState({
           ...curSt,
           masteredChars: mergedMc,
           savedWords: mergedSw,
           examCount: Math.max(Number(curSt.examCount) || 0, mergedHist.length),
           history: mergedHist
-        }));
+        });
       } catch (_) {}
       if (prog.speakingProgress && typeof prog.speakingProgress === 'object') {
         localStorage.setItem('httq_speaking_progress', JSON.stringify(prog.speakingProgress));
@@ -1896,6 +1906,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (rawSeen && typeof rawSeen === 'object' && !Array.isArray(rawSeen)) seenMap = rawSeen;
       } catch (_) {}
       let seenChanged = false;
+      if (Array.isArray(prog.__removedWords) && prog.__removedWords.length > 0) {
+        prog.__removedWords.forEach(rw => {
+          if (rw && (rw in seenMap)) {
+            delete seenMap[rw];
+            seenChanged = true;
+          }
+        });
+      }
       (prog.learnedWords || []).forEach(w => {
         if (w && !(w in seenMap)) {
           seenMap[w] = nowMs;
@@ -1913,6 +1931,18 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           prac = { ...prac, ...rawPrac, v: 2, items: { ...(rawPrac.items || {}) }, days: { ...(rawPrac.days || {}) } };
         }
       } catch (_) {}
+      if (Array.isArray(prog.__removedWords) && prog.__removedWords.length > 0) {
+        prog.__removedWords.forEach(rw => {
+          if (rw && prac.items && prac.items[rw]) delete prac.items[rw];
+        });
+        if (prac.days && typeof prac.days === 'object') {
+          Object.keys(prac.days).forEach(dKey => {
+            if (prac.days[dKey] && Array.isArray(prac.days[dKey].exp)) {
+              prac.days[dKey].exp = prac.days[dKey].exp.filter(x => !prog.__removedWords.includes(x));
+            }
+          });
+        }
+      }
       (prog.learnedWords || []).forEach(w => {
         if (w && !prac.items[w]) {
           prac.items[w] = {
@@ -2049,9 +2079,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const grammar = Math.min(100, Math.round((gramCount / 30) * 100));
     const avgSkill = Math.round((listening + reading + writing + speaking + grammar) / 5);
 
-    const latestExam = examList[0];
+    const gradedExams = examList.filter(h => h && !h.ungraded && h.score !== null && h.score !== undefined && Number.isFinite(Number(h.score)));
+    const latestExam = gradedExams[0] || examList[0];
     let predictedScore200 = 0;
-    if (latestExam && (Number(latestExam.score) > 0 || Number(latestExam.pct) > 0)) {
+    if (latestExam && !latestExam.ungraded && (Number(latestExam.score) > 0 || Number(latestExam.pct) > 0)) {
       const examPct = Number(latestExam.pct) || Math.min(100, Number(latestExam.score) || 0);
       predictedScore200 = Math.min(200, Math.max(0, Math.round(examPct * 1.4 + avgSkill * 0.6)));
     } else if (lessonsDone > 0 || wordsSeen > 0 || gramCount > 0 || spkCount > 0 || dictCount > 0) {
@@ -2341,15 +2372,24 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         try { window.__xhzStudioFx.confetti(null, 26); } catch (_) {}
       }
     }
-    if (Array.isArray(delta.words) && delta.words.length > 0) {
-      const cleanWords = delta.words
+    const wordsToAdd = [
+      ...(Array.isArray(delta.words) ? delta.words : []),
+      ...(delta.wordLearned ? [delta.wordLearned] : [])
+    ];
+    if (wordsToAdd.length > 0) {
+      const cleanWords = wordsToAdd
         .map(w => String(w || '').replace(/^w:|^c:/, '').replace(/\{|\}/g, '').trim())
         .filter(Boolean);
       prog.learnedWords = [...new Set([...(prog.learnedWords || []), ...cleanWords])];
     }
     if (delta.removeWord) {
-      const rw = String(delta.removeWord).trim();
-      prog.learnedWords = (prog.learnedWords || []).filter(w => w !== rw);
+      const rw = String(delta.removeWord).replace(/^w:|^c:/, '').replace(/\{|\}/g, '').trim();
+      if (rw) {
+        prog.learnedWords = (prog.learnedWords || []).filter(w => w !== rw);
+        if (prog.masteredChars) delete prog.masteredChars[rw];
+        if (prog.savedWords) delete prog.savedWords[rw];
+        prog.__removedWords = [...new Set([...(prog.__removedWords || []), rw])];
+      }
     }
     if (delta.grammarId) {
       const gid = String(delta.grammarId).trim();
@@ -2402,6 +2442,20 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         prog.userMistakes = (prog.userMistakes || []).filter(m => m && m.itemKey !== dmk);
       }
     }
+    if (delta.speakingItem && delta.speakingItem.key) {
+      const spKey = String(delta.speakingItem.key || '').trim();
+      const spScore = Number(delta.speakingItem.score);
+      if (spKey && Number.isFinite(spScore)) {
+        prog.speakingProgress = (prog.speakingProgress && typeof prog.speakingProgress === 'object') ? prog.speakingProgress : {};
+        const prevSp = prog.speakingProgress[spKey] || {};
+        prog.speakingProgress[spKey] = {
+          score: Math.max(Number(prevSp.score) || 0, Math.round(spScore)),
+          lastScore: Math.round(spScore),
+          attempts: (Number(prevSp.attempts) || 0) + 1,
+          updatedAt: Date.now()
+        };
+      }
+    }
     if (delta.gradingInc) {
       prog.gradingUsed = (Number(prog.gradingUsed) || 0) + Number(delta.gradingInc);
     }
@@ -2440,6 +2494,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       saveRealProgress(prog);
     }
     const syncPromise = syncProgressToSupabaseAuth(prog);
+    delete prog.__removedWords;
     try {
       Object.defineProperty(prog, '__syncPromise', { value: syncPromise, enumerable: false });
     } catch (_) {}
@@ -2576,6 +2631,49 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     }
   }
 
+  const PINYIN_SYLLABLE_RE = /^(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uai|uan|van|üan|ie|iu|ia|ua|uo|ui|ve|üe|ai|ei|ao|ou|an|en|in|un|vn|ün|er|[aoeiuüv])(?:[1-5])?$/i;
+  const PINYIN_TONE_STRIP = { 'ā':'a','á':'a','ǎ':'a','à':'a','ē':'e','é':'e','ě':'e','è':'e','ī':'i','í':'i','ǐ':'i','ì':'i','ō':'o','ó':'o','ǒ':'o','ò':'o','ū':'u','ú':'u','ǔ':'u','ù':'u','ǖ':'ü','ǘ':'ü','ǚ':'ü','ǜ':'ü' };
+  function splitPinyinSyllables(rawPy) {
+    const chunks = String(rawPy || '').match(/[\p{Script=Latin}\p{M}üÜ]+[1-5]?/gu) || [];
+    const out = [];
+    for (const chunk of chunks) {
+      const s = chunk.normalize('NFC').trim();
+      if (!s) continue;
+      if (s.length <= 1) { out.push(s); continue; }
+      const validatePiece = piece => {
+        let tc = 0;
+        let plain = '';
+        for (const ch of piece) {
+          const low = ch.toLowerCase();
+          if (PINYIN_TONE_STRIP[low]) { tc += 1; plain += PINYIN_TONE_STRIP[low]; }
+          else plain += low;
+        }
+        if (/[1-5]$/.test(plain)) {
+          if (tc > 0) return false;
+          tc = 1;
+        }
+        if (tc > 1) return false;
+        return PINYIN_SYLLABLE_RE.test(plain);
+      };
+      const n = s.length;
+      const dp = new Array(n + 1).fill(null);
+      dp[n] = [];
+      for (let i = n - 1; i >= 0; i--) {
+        let best = null;
+        for (let len = Math.min(7, n - i); len >= 1; len--) {
+          const sub = s.slice(i, i + len);
+          if (!validatePiece(sub) || dp[i + len] === null) continue;
+          const cnt = 1 + dp[i + len].length;
+          if (!best || cnt < best.length) best = [sub, ...dp[i + len]];
+        }
+        dp[i] = best;
+      }
+      if (dp[0] && dp[0].length > 0) out.push(...dp[0]);
+      else out.push(s);
+    }
+    return out;
+  }
+
   function gradeChinesePronunciation({
     expectedHanzi = '',
     expectedPinyin = '',
@@ -2589,7 +2687,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
   } = {}) {
     const expChars = Array.from(String(expectedHanzi || '')).filter(ch => /[\u4e00-\u9fff]/.test(ch));
     const targetChars = expChars.length ? expChars : ['你', '好'];
-    const expPyTokens = String(expectedPinyin || '').match(/[\p{Script=Latin}\p{M}üÜ]+[1-5]?/gu) || [];
+    const expPyTokens = splitPinyinSyllables(expectedPinyin);
     const lookupCharPy = (ch, idx) => {
       if (idx >= 0 && expPyTokens[idx]) return expPyTokens[idx];
       if (charPinyinMap && charPinyinMap.get(ch)) return charPinyinMap.get(ch);
@@ -2701,7 +2799,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             neighborKind = 'tone';
             break;
           }
-          if (!matchedNeighbor && ((expInfo.initial && spInfo.initial === expInfo.initial && expInfo.final === spInfo.final) || (expInfo.final.length >= 2 && spInfo.final === expInfo.final))) {
+          if (!matchedNeighbor && ((expInfo.initial && spInfo.initial === expInfo.initial) || (expInfo.final.length >= 2 && spInfo.final === expInfo.final))) {
             matchedNeighbor = { ui, spCh, spInfo };
             neighborKind = expInfo.final === spInfo.final ? 'initial' : 'final';
           }
@@ -2813,6 +2911,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const cleanTarget = String(expectedHanzi || '').replace(/[^\u4e00-\u9fff]/g, '');
     const autoTimeout = Math.max(Number(timeoutMs) || 6500, Math.min(25000, 5000 + cleanTarget.length * 480));
     let settled = false;
+    let cancelledEarly = false;
     let manualStopFn = null;
     let audioUrlCreated = '';
 
@@ -2830,6 +2929,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         return { ok: false, errorCode: mErr.errorCode, errorMessage: mErr.errorMessage, score: null, transcript: '', syllables: [], audioUrl: '' };
       }
       window.__xhzManagedRecording = false;
+      if (cancelledEarly) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+        return { ok: false, errorCode: 'CANCELLED', errorMessage: 'Đã dừng ghi âm.', score: null, transcript: '', syllables: [], audioUrl: '' };
+      }
 
       const startedAt = Date.now();
       let rmsPeak = 0;
@@ -2906,7 +3009,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             interimTranscript = iTxt.trim();
             if (cCnt > 0) confidence = cSum / cCnt;
             if (typeof onInterim === 'function') {
-              try { onInterim(finalTranscript || interimTranscript); } catch (_) {}
+              const combined = [finalTranscript, interimTranscript].filter(Boolean).join('').trim();
+              try { onInterim(combined); } catch (_) {}
             }
           };
           rec.onerror = ev => { srError = (ev && ev.error) || 'sr-error'; };
@@ -2921,6 +3025,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       let mediaRec = null;
       const chunks = [];
       let recMime = 'audio/webm';
+      let resolveBlobDone = () => {};
       let blobDone = Promise.resolve(null);
       if (typeof window.MediaRecorder !== 'undefined') {
         try {
@@ -2929,13 +3034,22 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           mediaRec = recMime ? new window.MediaRecorder(stream, { mimeType: recMime }) : new window.MediaRecorder(stream);
           recMime = mediaRec.mimeType || recMime || 'audio/webm';
           blobDone = new Promise(res => {
+            let blobResolved = false;
+            resolveBlobDone = val => {
+              if (blobResolved) return;
+              blobResolved = true;
+              res(val);
+            };
             mediaRec.ondataavailable = ev => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+            mediaRec.onerror = () => resolveBlobDone(chunks.length ? new Blob(chunks, { type: recMime }) : null);
             mediaRec.onstop = () => {
-              try { res(chunks.length ? new Blob(chunks, { type: recMime }) : null); } catch (_) { res(null); }
+              try { resolveBlobDone(chunks.length ? new Blob(chunks, { type: recMime }) : null); } catch (_) { resolveBlobDone(null); }
             };
           });
           mediaRec.start(150);
         } catch (_) {
+          resolveBlobDone(null);
+          blobDone = Promise.resolve(null);
           mediaRec = null;
         }
       }
@@ -2947,14 +3061,26 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           settled = true;
           if (timer) { try { clearTimeout(timer); } catch (_) {} timer = null; }
           if (meterTimer) { try { clearInterval(meterTimer); } catch (_) {} meterTimer = null; }
-          try { if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop(); } catch (_) {}
+          try {
+            if (mediaRec && mediaRec.state !== 'inactive') {
+              mediaRec.stop();
+              setTimeout(() => {
+                try { resolveBlobDone(chunks.length ? new Blob(chunks, { type: recMime }) : null); } catch (_) { resolveBlobDone(null); }
+              }, 600);
+            } else {
+              resolveBlobDone(chunks.length ? new Blob(chunks, { type: recMime }) : null);
+            }
+          } catch (_) {
+            resolveBlobDone(null);
+          }
           try { if (rec) rec.stop(); } catch (_) {}
           try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
           if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
           resolveWait();
         };
         manualStopFn = triggerStop;
-        timer = setTimeout(triggerStop, autoTimeout);
+        if (cancelledEarly) triggerStop();
+        else timer = setTimeout(triggerStop, autoTimeout);
       });
 
       const waitSr = new Promise(res => {
@@ -2995,7 +3121,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (decodedAcoustic) acoustic = decodedAcoustic;
       }
 
-      const spokenText = (finalTranscript || interimTranscript || '').trim();
+      const spokenText = [finalTranscript, interimTranscript].filter(Boolean).join('').trim();
       const alts = Array.from(altSet);
       const charMap = await getCharPinyinMap();
 
@@ -3034,7 +3160,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               ...data,
               ok: !(data.noSpeech || (data.score === 0 && acoustic.isSilent)),
               errorCode: data.noSpeech ? 'NO_SPEECH' : localGrade.errorCode,
-              errorMessage: data.noSpeech ? (data.feedback || localGrade.feedback) : localGrade.errorMessage
+              errorMessage: data.noSpeech ? (data.feedback || localGrade.feedback) : localGrade.errorMessage,
+              _recordedByAssess: Boolean(data.recordedProgress)
             };
           }
         }
@@ -3048,7 +3175,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     })();
 
     return {
-      stop: () => { if (manualStopFn) manualStopFn(); },
+      stop: () => {
+        cancelledEarly = true;
+        if (manualStopFn) manualStopFn();
+      },
       promise: resultPromise
     };
   }
@@ -3215,6 +3345,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
   window.__xhzRunDiagnostics = async function () {
     const studyKey = typeof getStudyStateStorageKey === 'function' ? getStudyStateStorageKey() : 'httq_state:guest';
+    const todayDiagKey = 'httq_daily_steps_' + new Date().toISOString().slice(0, 10);
     const diagKeys = [
       'httq_progress_v2', 'httq_done_stages', 'httq_done_activities',
       'httq_curr_learned_words', 'httq_learned_grammar', 'httq_user_mistakes',
@@ -3223,7 +3354,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       'httq_state', studyKey, 'xhz-seen-words-v1', 'xhz-practice-v1',
       'httq_current_stage_key', 'httq_current_lesson_id',
       'httq_active_dates', 'httq_minutes_by_date', 'httq_sessions_by_date',
-      'httq_user_mnemonics_v1', 'httq_companion_chat_turns'
+      'httq_user_mnemonics_v1', 'httq_companion_chat_turns', todayDiagKey
     ];
     const snapshot = {};
     diagKeys.forEach(k => { snapshot[k] = localStorage.getItem(k); });
@@ -4187,8 +4318,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: '你好' })
         })).json();
-        const turnTxt = (chatRes && ((chatRes.turn && chatRes.turn.text) || chatRes.reply || (Array.isArray(chatRes.turns) && chatRes.turns.slice(-1)[0] && chatRes.turns.slice(-1)[0].text))) || '';
-        return Boolean(chatRes && chatRes.ok && String(turnTxt).trim().length > 0);
+        const replyObj = chatRes && chatRes.reply;
+        const turnTxt = (chatRes && ((chatRes.turn && chatRes.turn.text) || (replyObj && typeof replyObj === 'object' ? replyObj.text : replyObj) || (Array.isArray(chatRes.turns) && chatRes.turns.slice(-1)[0] && chatRes.turns.slice(-1)[0].text))) || '';
+        return Boolean(chatRes && chatRes.ok && String(turnTxt).trim().length > 0 && !String(turnTxt).includes('[object Object]'));
       });
       await runCheck('sync-stage-semantic-heading-guard', () => {
         const postSrc = typeof runPostHydrationEnhancers === 'function' ? runPostHydrationEnhancers.toString() : '';
@@ -4518,6 +4650,93 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           (gqSrc.includes('isGrammarAnswerCorrect') && gqSrc.includes('rightDisplayedLetter') && !gqSrc.includes('userAnswers[i]).trim().length > 0) {\n          c++'))
         );
       });
+      await runCheck('w51-pinyin-concat-split-grading', async () => {
+        const res = await (await fetch('/v1/speaking/assess', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expected: { hanzi: '再见', pinyin: 'zàijiàn' }, transcriptHeard: '再见' })
+        })).json();
+        return Boolean(res && res.score === 95 && Array.isArray(res.syllables) && res.syllables.length === 2 && res.syllables[0].pinyin === 'zài' && res.syllables[1].pinyin === 'jiàn');
+      });
+      await runCheck('w51-speaking-final-issue-detection', async () => {
+        const map = await getCharPinyinMap();
+        const g = gradeChinesePronunciation({ expectedHanzi: '中国', expectedPinyin: 'Zhōngguó', transcriptHeard: '张国', charPinyinMap: map });
+        return Boolean(g && Array.isArray(g.syllables) && g.syllables[0] && g.syllables[0].status === 'warning' && g.syllables[0].issue === 'final' && g.score > 0);
+      });
+      await runCheck('w51-speaking-item-persisted-no-double-count', () => {
+        const before = Number(getRealProgress().voiceUsed) || 0;
+        const p = recordStudyProgress({ voiceInc: 1, gradingInc: 1, speakingItem: { key: '你好w51', score: 91 } });
+        return Boolean(p && Number(p.voiceUsed) === before + 1 && p.speakingProgress && p.speakingProgress['你好w51'] && p.speakingProgress['你好w51'].score === 91);
+      });
+      await runCheck('w51-games-zero-forfeit-scores-zero', async () => {
+        const cr = await (await fetch('/v1/games/ghep-chu/rounds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ difficulty: 'easy' }) })).json();
+        const fin = await (await fetch('/v1/games/rounds/' + cr.roundId + '/finish', { method: 'POST' })).json();
+        return Boolean(fin && fin.score === 0 && fin.completed === false && fin.foundCount === 0);
+      });
+      await runCheck('w51-tim-chu-no-infinite-dup-after-complete', async () => {
+        const cr = await (await fetch('/v1/games/tim-chu-trong-chu/rounds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ difficulty: 'easy' }) })).json();
+        const tCnt = Number(cr && cr.targetCount) || 4;
+        for (let i = 0; i < tCnt; i++) {
+          await fetch('/v1/games/rounds/' + cr.roundId + '/check', { method: 'POST' });
+        }
+        const extra = await (await fetch('/v1/games/rounds/' + cr.roundId + '/check', { method: 'POST' })).json();
+        return Boolean(extra && extra.verdict === 'duplicate' && Array.isArray(extra.found) && extra.found.length === tCnt);
+      });
+      await runCheck('w51-test-out-runs-reachable', async () => {
+        const r = await (await fetch('/v2/stages/hsk30.L1.P1/test-out-runs', { method: 'POST' })).json();
+        return Boolean(r && r.runId === 'hsk30.L1.P1.exam');
+      });
+      await runCheck('w51-hsk-unkeyed-submit-saves-ungraded', async () => {
+        const resp = await fetch('/v1/hsk-tests/hsk30-1/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paperId: 'hsk30-1', answers: { 1: 'A' } }) });
+        const d = await resp.json();
+        return Boolean(resp.status === 200 && d && d.ok === true && d.ungraded === true && d.score === null && d.answeredCount === 1);
+      });
+      await runCheck('w51-exam-submit-falsy-answer-strict', async () => {
+        const resp = await fetch('/v1/hsk-tests/custom-bool/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paperId: 'custom-bool', questions: [{ id: 1, answer: false }, { id: 2, answer: false }], answers: { 1: false } })
+        });
+        const d = await resp.json();
+        return Boolean(resp.status === 200 && d && d.correctCount === 1 && d.results[0].isCorrect === true && d.results[1].isCorrect === false);
+      });
+      await runCheck('w51-exam-readiness-no-level-30', async () => {
+        await fetch('/v1/hsk-tests/xh30-5-01/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paperId: 'xh30-5-01', questions: [{ id: 1, answer: 'A' }], answers: { 1: 'A' } })
+        });
+        const rd = await (await fetch('/v2/me/exam-readiness')).json();
+        return Boolean(rd && Array.isArray(rd.levels) && !rd.levels.some(l => l.level === 30) && rd.levels.some(l => l.level === 5));
+      });
+      await runCheck('w51-remove-word-stays-removed', () => {
+        recordStudyProgress({ words: ['テスト词w51'] });
+        const hasAdded = getRealProgress().learnedWords.includes('テスト词w51');
+        recordStudyProgress({ removeWord: 'テスト词w51' });
+        const afterProg = getRealProgress();
+        const seen = JSON.parse(localStorage.getItem('xhz-seen-words-v1') || '{}');
+        return Boolean(hasAdded && !afterProg.learnedWords.includes('テスト词w51') && !seen['テスト词w51']);
+      });
+      await runCheck('w51-mistakes-dismiss-synced-both-stores', async () => {
+        await fetch('/v2/review/signals', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ signals: [{ signalId: 'w51-mk-' + Date.now(), itemKey: 'w:错题w51', skill: 'meaning', outcome: 'wrong' }] })
+        });
+        await fetch('/v2/review/mistakes/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemKey: 'w:错题w51' }) });
+        const mk = await (await fetch('/v2/review/mistakes')).json();
+        const pr = getRealProgress();
+        return Boolean(mk && Array.isArray(mk.mistakes) && !mk.mistakes.some(m => m.itemKey === 'w:错题w51') && Array.isArray(pr.dismissedMistakes) && pr.dismissedMistakes.includes('w:错题w51'));
+      });
+      await runCheck('w51-non-l1-write-run-has-steps', async () => {
+        const wRun = window.__xhzResolveRun ? await window.__xhzResolveRun('hsk30.L2.S01.write') : null;
+        return Boolean(wRun && Array.isArray(wRun.steps) && wRun.steps.some(s => s.type === 'write_character'));
+      });
+      await runCheck('w51-type-pinyin-xss-escaped-and-cmdk-closes', async () => {
+        const lrSrc = typeof renderStudyStageOrRunPage === 'function' ? renderStudyStageOrRunPage.toString() : '';
+        const rtSrc = await (await fetch('/xiehanzi-runtime.js')).text();
+        return Boolean(lrSrc.includes('escapeHtml(previewConverted)') && lrSrc.includes('escapeHtml(conv)') && rtSrc.includes("if (document.getElementById('htq-cmdk-overlay')) closeCommandPalette()"));
+      });
     } finally {
       window.__xhzDiagRunning = false;
       diagKeys.forEach(k => {
@@ -4682,8 +4901,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
   }
 
   async function supabasePull() {
-    const key = getStudyStateStorageKey();
     const metadata = await syncProgressFromSupabaseAuth(false);
+    const key = getStudyStateStorageKey();
     try {
       const session = await getSupabaseSession();
       if (!session || key !== getStudyStateStorageKey() || key !== `httq_state:user:${session.user.id}`) return false;
@@ -5945,26 +6164,29 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         return commit({ ok: true, accepted, duplicates: body.signals.length - accepted });
       }
       const cards = store.reviewCards;
-      const activeMistakes = cards.filter(card => card.wrongCount > 0 && card.correctStreak < 2 && !card.dismissed);
+      const curProgM = getRealProgress();
+      const dismissedSetM = new Set(Array.isArray(curProgM.dismissedMistakes) ? curProgM.dismissedMistakes : []);
+      const activeMistakes = cards.filter(card => card.wrongCount > 0 && card.correctStreak < 2 && !card.dismissed && !dismissedSetM.has(card.itemKey));
       if (p === '/v2/review/summary') {
         const bucket = selected => selected.reduce((counts, card) => { counts[card.skill === 'sound' ? 'pinyin' : card.skill] = (counts[card.skill === 'sound' ? 'pinyin' : card.skill] || 0) + 1; return counts; }, { meaning: 0, pinyin: 0 });
         const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
         const forecast = Array.from({ length: 7 }, (_, offset) => {
           const day = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
-          const due = cards.filter(card => card.dueAt.slice(0, 10) === day).length;
+          const due = cards.filter(card => card.dueAt && (offset === 0 ? card.dueAt.slice(0, 10) <= day : card.dueAt.slice(0, 10) === day)).length;
           return { day, due, minutes: Math.ceil(due / 3), heavy: due >= 15 };
         });
-        return jsonResponse({ dueNow: bucket(cards.filter(card => Date.parse(card.dueAt) <= Date.now())),
-          dueToday: bucket(cards.filter(card => Date.parse(card.dueAt) <= todayEnd.getTime())), errorsQueue: activeMistakes.length, totalCards: cards.length, openRun: null, forecast });
+        return jsonResponse({ dueNow: bucket(cards.filter(card => card.dueAt && Date.parse(card.dueAt) <= Date.now())),
+          dueToday: bucket(cards.filter(card => card.dueAt && Date.parse(card.dueAt) <= todayEnd.getTime())), errorsQueue: activeMistakes.length, totalCards: cards.length, openRun: null, forecast });
       }
       if (p === '/v2/review/sentence-cards') {
         const sentences = cards.filter(card => card.itemKey.startsWith('s:'));
-        return jsonResponse({ dueToday: sentences.filter(card => Date.parse(card.dueAt) <= Date.now() + 86400000).length,
-          total: sentences.length, upcoming: sentences.filter(card => Date.parse(card.dueAt) > Date.now()).length, measureWords: 0, newPerDay: 5 });
+        return jsonResponse({ dueToday: sentences.filter(card => card.dueAt && Date.parse(card.dueAt) <= Date.now() + 86400000).length,
+          total: sentences.length, upcoming: sentences.filter(card => card.dueAt && Date.parse(card.dueAt) > Date.now()).length, measureWords: 0, newPerDay: 5 });
       }
       if (p === '/v2/review/mistakes/dismiss') {
         if (method !== 'POST' || !body.itemKey) return error('invalid_item');
         cards.filter(card => card.itemKey === body.itemKey).forEach(card => { card.dismissed = true; card.dismissedAt = now; });
+        recordStudyProgress({ dismissMistakeKey: body.itemKey });
         return commit({ ok: true });
       }
       const enrichCard = async card => {
@@ -6334,7 +6556,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       const targetHanzi = (urlObj.searchParams.get('targetHanzi') || '').trim();
       const targetPinyin = (urlObj.searchParams.get('targetPinyin') || '').trim();
       const stageKey = (urlObj.searchParams.get('stageKey') || '').trim();
-      const turnIdx = (window.__xhzVoiceTurnIdx = (window.__xhzVoiceTurnIdx || 0) + 1);
+      const spokenParam = (urlObj.searchParams.get('spoken') || urlObj.searchParams.get('transcript') || '').trim();
+      const turnIdx = isOpener
+        ? (window.__xhzVoiceTurnIdx || 0)
+        : (window.__xhzVoiceTurnIdx = (window.__xhzVoiceTurnIdx || 0) + 1);
 
       const userSamples = [
         { text: '你好，我叫明安，很高兴认识你！', pinyin: 'Nǐ hǎo, wǒ jiào Míng Ān, hěn gāoxìng rènshi nǐ!' },
@@ -6382,28 +6607,40 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         };
       } else {
         const pickedUser = targetHanzi
-          ? { text: targetHanzi, pinyin: targetPinyin || 'Nǐ hǎo, hěn gāoxìng rènshi nǐ!' }
-          : userSamples[(turnIdx - 1) % userSamples.length];
-        events.push(`event: heard\ndata: ${JSON.stringify({ text: pickedUser.text, pinyin: pickedUser.pinyin })}\n\n`);
-        const chars = Array.from(pickedUser.text.replace(/[^\u4e00-\u9fff]/g, ''));
-        const syllables = (chars.length ? chars : ['你', '好']).map(ch => ({ text: ch, pinyin: '', status: 'good' }));
-        events.push(`event: grade\ndata: ${JSON.stringify({ score: 94, syllables })}\n\n`);
+          ? { text: targetHanzi, pinyin: targetPinyin || '' }
+          : userSamples[(Math.max(1, turnIdx) - 1) % userSamples.length];
+        const spokenForTurn = urlObj.searchParams.has('spoken') || urlObj.searchParams.has('transcript')
+          ? spokenParam
+          : pickedUser.text;
+        const vtGrade = gradeChinesePronunciation({
+          expectedHanzi: targetHanzi || pickedUser.text,
+          expectedPinyin: targetPinyin || pickedUser.pinyin,
+          transcriptHeard: spokenForTurn,
+          hasTranscriptField: true,
+          charPinyinMap: await getCharPinyinMap()
+        });
+        events.push(`event: heard\ndata: ${JSON.stringify({ text: spokenForTurn, pinyin: pickedUser.pinyin })}\n\n`);
+        events.push(`event: grade\ndata: ${JSON.stringify({ score: vtGrade.score, syllables: vtGrade.syllables })}\n\n`);
         replyObj = aiReplies[turnIdx % aiReplies.length];
-        try {
-          recordStudyProgress({
-            voiceInc: 1,
-            gradingInc: 1,
-            minutes: 2,
-            dailyStepDone: 'step-talk-1'
-          });
-        } catch (_) {}
+        if (vtGrade.score > 0) {
+          try {
+            recordStudyProgress({
+              voiceInc: 1,
+              gradingInc: 1,
+              minutes: 2,
+              dailyStepDone: 'step-talk-1',
+              speakingItem: { key: targetHanzi || pickedUser.text, score: vtGrade.score }
+            });
+          } catch (_) {}
+        }
       }
 
       events.push(`event: sentence\ndata: ${JSON.stringify({ i: 0, text: replyObj.text, pinyin: replyObj.pinyin, lang: 'zh' })}\n\n`);
       events.push(`event: sentence_end\ndata: {"i":0}\n\n`);
       events.push(`event: suggest\ndata: ${JSON.stringify({ items: suggestSets[turnIdx % suggestSets.length] })}\n\n`);
       if (stageKey) {
-        events.push(`event: mission\ndata: ${JSON.stringify({ completedIds: turnIdx >= 2 ? ['m1', 'm2'] : ['m1'] })}\n\n`);
+        const doneMissions = turnIdx >= 2 ? ['m1', 'm2'] : turnIdx >= 1 ? ['m1'] : [];
+        events.push(`event: mission\ndata: ${JSON.stringify({ completedIds: doneMissions })}\n\n`);
       }
       events.push(`event: quota\ndata: ${JSON.stringify({ secondsLeft: Math.max(600, 900 - turnIdx * 15), capSeconds: 1800, voice: 'allowed' })}\n\n`);
       events.push(`event: done\ndata: {}\n\n`);
@@ -6474,11 +6711,12 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           const hzTokens = msg.match(/[\u4e00-\u9fff]+/g) || [];
           for (const hz of hzTokens.slice(0, 3)) {
             const w = await lookupWord(hz);
-            if (w && w.hanzi) {
+            const wHz = w && (w.hanzi || w.character);
+            if (w && wHz) {
               dictMatches.push({
-                hanzi: w.hanzi,
+                hanzi: wHz,
                 pinyin: w.wordPinyin || w.pinyin || '',
-                hanViet: w.hanViet || '',
+                hanViet: w.hanViet || w.hanviet || w.hanvietReading || '',
                 meaningVi: w.wordMeaningVi || w.meaningVi || w.translationVi || '',
                 usageNote: w.usageNote || '',
                 examples: (w.examples || []).slice(0, 2)
@@ -6520,9 +6758,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             pageTitle: document.title,
             pageWord: pageWord
               ? {
-                  hanzi: pageWord.hanzi,
+                  hanzi: pageWord.hanzi || pageWord.character || '',
                   pinyin: pageWord.wordPinyin || pageWord.pinyin || '',
-                  hanViet: pageWord.hanViet || '',
+                  hanViet: pageWord.hanViet || pageWord.hanviet || pageWord.hanvietReading || '',
                   meaningVi: pageWord.wordMeaningVi || pageWord.meaningVi || pageWord.translationVi || '',
                   usageNote: pageWord.usageNote || ''
                 }
@@ -6535,11 +6773,13 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         } catch (_) {}
 
         if (!replyText) {
+          const pwHz = pageWord && (pageWord.hanzi || pageWord.character);
           if (dictMatches.length > 0) {
             const d0 = dictMatches[0];
             replyText = `Trong tiếng Trung:\n• **${d0.hanzi}** (${d0.pinyin}${d0.hanViet ? ' — Hán Việt: ' + d0.hanViet.toUpperCase() : ''}): **${d0.meaningVi}**`;
-          } else if (pageWord && pageWord.hanzi) {
-            replyText = `Bạn đang xem từ **${pageWord.hanzi}** (${pageWord.wordPinyin || pageWord.pinyin || ''}) có nghĩa là **${pageWord.wordMeaningVi || pageWord.meaningVi || ''}**. Bạn muốn mình đặt câu ví dụ hay giải thích thêm cách dùng từ này không?`;
+          } else if (pwHz) {
+            const pwHv = pageWord.hanViet || pageWord.hanviet || pageWord.hanvietReading || '';
+            replyText = `Bạn đang xem từ **${pwHz}** (${pageWord.wordPinyin || pageWord.pinyin || ''}${pwHv ? ' — Hán Việt: ' + pwHv.toUpperCase() : ''}) có nghĩa là **${pageWord.wordMeaningVi || pageWord.meaningVi || ''}**. Bạn muốn mình đặt câu ví dụ hay giải thích thêm cách dùng từ này không?`;
           } else {
             replyText = 'Mình đang lắng nghe bạn đây! Bạn có thể hỏi mình nghĩa từ vựng, cách dùng ngữ pháp hoặc nhờ mình dịch bất kỳ câu tiếng Việt / tiếng Trung nào nhé!';
           }
@@ -6585,9 +6825,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     };
     if (p === '/v2/me/exam-readiness') {
       const hist = getMergedExamHistory();
+      const gradedHist = hist.filter(h => h && !h.ungraded && h.score !== null && h.score !== undefined && Number.isFinite(Number(h.score)));
       const byLevel = new Map();
-      hist.forEach(h => {
-        const m = String(h.paperId || '').match(/(\d+)/);
+      gradedHist.forEach(h => {
+        const pid = String(h.paperId || '');
+        const m = pid.match(/(?:hsk30|xh30|hsk|yct|level)[-_]?([1-9])(?:\b|[-_])/i) || pid.match(/\b([1-9])\b/);
         const lvl = m ? Number(m[1]) : 1;
         if (!byLevel.has(lvl)) byLevel.set(lvl, []);
         byLevel.get(lvl).push(Number(h.score) || 0);
@@ -6601,6 +6843,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         method: 'Tính dựa trên kết quả làm đề gần nhất và tiến độ ôn tập thực tế.',
         disclaimer: 'Không phải điểm thi chính thức',
         attemptsCount: hist.length,
+        gradedCount: gradedHist.length,
         levels
       });
     }
@@ -7071,19 +7314,34 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         }
         if (action === 'recap' && subAction === 'say' && method === 'POST') {
           const body = await parseRequestBody(init);
-          const spoken = String((body && (body.text || body.transcript || body.spokenText)) || phrase1Hz).trim();
-          recordStudyProgress({
-            words: stgWords.slice(0, 4).map(w => w.hanzi),
-            voiceInc: 1,
-            gradingInc: 1,
-            minutes: 2,
-            dailyStepDone: 'step-talk-1'
+          const spoken = String((body && (body.text || body.transcript || body.spokenText)) || '').trim();
+          const grade = gradeChinesePronunciation({
+            expectedHanzi: phrase1Hz,
+            expectedPinyin: phrase1Py,
+            transcriptHeard: spoken,
+            hasTranscriptField: true,
+            charPinyinMap: await getCharPinyinMap()
           });
+          const passed = grade.score >= 60;
+          if (passed) {
+            recordStudyProgress({
+              words: stgWords.slice(0, 4).map(w => w.hanzi),
+              voiceInc: 1,
+              gradingInc: 1,
+              minutes: 2,
+              dailyStepDone: 'step-talk-1',
+              speakingItem: { key: phrase1Hz, score: grade.score }
+            });
+          } else if (spoken) {
+            recordStudyProgress({ voiceInc: 1, gradingInc: 1 });
+          }
           return jsonResponse({
             ok: true,
-            score: 94,
-            passed: true,
-            heardText: spoken || phrase1Hz,
+            score: grade.score,
+            passed,
+            syllables: grade.syllables,
+            feedback: grade.feedback,
+            heardText: spoken,
             heardPinyin: phrase1Py
           });
         }
@@ -7445,7 +7703,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         ]
       });
     }
-    if (p === '/v2/review/runs' || p.startsWith('/v2/lesson-runs') || p.includes('/runs')) {
+    if (p === '/v2/review/runs' || p.startsWith('/v2/lesson-runs') || p.includes('/runs') || p.endsWith('/test-out-runs')) {
       let targetRunId = 'hsk30.L1.P1.learn.1';
       let runKind = 'learn';
       let runMode = 'due';
@@ -7474,7 +7732,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       }
       setTimeout(() => {
         try {
-          if (!window.location.pathname.startsWith('/hoc/bai/')) {
+          if (!window.__xhzDiagRunning && !window.location.pathname.startsWith('/hoc/bai/')) {
             origPushState.call(history, null, '', '/hoc/bai/' + encodeURIComponent(targetRunId));
             checkAndRenderDynamicPage();
           }
@@ -7759,7 +8017,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       // TIM-CHU-TRONG-CHU: POST /v1/games/rounds/:id/check
       if (action === 'check' && method === 'POST') {
         const remaining = (round._answers || []).filter(a => !(round.found || []).some(f => f.char === a.char));
-        const picked = remaining[0] || (round._answers && round._answers[0]);
+        const picked = remaining[0];
         if (!picked) {
           return jsonResponse({
             verdict: 'duplicate',
@@ -7794,7 +8052,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         round.hintsUsed = (round.hintsUsed || 0) + 1;
         if (round.game === 'tim-chu-trong-chu') {
           const remaining = (round._answers || []).filter(a => !(round.found || []).some(f => f.char === a.char));
-          const picked = remaining[0] || (round._answers && round._answers[0]) || { char: '一', pinyin: 'yī', meaningVi: 'số một', length: 1, points: 0 };
+          const picked = remaining[0];
+          if (!picked) {
+            return jsonResponse({
+              done: true,
+              found: round.found || [],
+              completed: true
+            });
+          }
           const entry = {
             char: picked.char,
             pinyin: picked.pinyin,
@@ -7848,14 +8113,12 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const wrongPenalty = (Number(round.wrongSubmits) || 0) * 15 + (Number(round.hintsUsed) || 0) * 20;
         const speedBonus = Math.max(0, Math.min(160, Math.round((60000 - Math.min(60000, durationMs)) / 400)));
         if (round.game === 'tim-chu-trong-chu') {
-          const foundCount = (round.found || []).length || round.targetCount;
-          const earned = Math.round(760 * (foundCount / Math.max(1, round.targetCount || 1)));
-          const score = Math.max(100, earned + speedBonus - wrongPenalty);
-          const updatedProg = recordStudyProgress({
-            minutes: 2,
-            sessionInc: 1,
-            gameScore: { game: 'tim-chu-trong-chu', score }
-          });
+          const foundCount = (round.found || []).length;
+          const earned = foundCount > 0 ? Math.round(760 * (foundCount / Math.max(1, round.targetCount || 1))) : 0;
+          const score = foundCount > 0 ? Math.max(100, earned + speedBonus - wrongPenalty) : 0;
+          const updatedProg = score > 0
+            ? recordStudyProgress({ minutes: 2, sessionInc: 1, gameScore: { game: 'tim-chu-trong-chu', score } })
+            : recordStudyProgress({ minutes: 1 });
           const bestScore = Math.max(score, Number((updatedProg.gameHighScores || {})['tim-chu-trong-chu']) || 0);
           const answers = (round._answers || []).map(a => {
             const isFound = (round.found || []).some(f => f.char === a.char);
@@ -7884,14 +8147,12 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             daily: round.mode === 'daily' ? { play: 1, bestScore, rank: 2, totalPlayers: 48 } : null
           });
         } else {
-          const solvedCount = (round.rows || []).filter(r => !!r.solved).length || round.targetCount;
-          const earned = Math.round(800 * (solvedCount / Math.max(1, round.targetCount || 1)));
-          const score = Math.max(100, earned + speedBonus - wrongPenalty);
-          const updatedProg = recordStudyProgress({
-            minutes: 2,
-            sessionInc: 1,
-            gameScore: { game: 'ghep-chu', score }
-          });
+          const solvedCount = (round.rows || []).filter(r => !!r.solved).length;
+          const earned = solvedCount > 0 ? Math.round(800 * (solvedCount / Math.max(1, round.targetCount || 1))) : 0;
+          const score = solvedCount > 0 ? Math.max(100, earned + speedBonus - wrongPenalty) : 0;
+          const updatedProg = score > 0
+            ? recordStudyProgress({ minutes: 2, sessionInc: 1, gameScore: { game: 'ghep-chu', score } })
+            : recordStudyProgress({ minutes: 1 });
           const bestScore = Math.max(score, Number((updatedProg.gameHighScores || {})['ghep-chu']) || 0);
           const answers = (round._metaRows || []).map((r, i) => {
             const rowState = (round.rows || [])[i];
@@ -9021,6 +9282,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       const finalResult = useAi ? aiRes : localResult;
       const overall = Math.max(0, Math.min(100, Math.round(Number(finalResult.score) || 0)));
 
+      let recordedProgress = false;
       if (overall > 0 && !finalResult.isSilent && !finalResult.unverified) {
         try {
           recordStudyProgress({
@@ -9030,10 +9292,12 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             dailyStepDone: 'step-talk-1',
             speakingItem: { key: expected, score: overall }
           });
+          recordedProgress = true;
         } catch (_) {}
       }
       return jsonResponse({
         ok: true,
+        recordedProgress,
         score: overall,
         overallScore: overall,
         accuracyScore: overall,
@@ -9055,21 +9319,82 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       const body = await parseRequestBody(init);
       const paperId = body.paperId || body.testId || p.split('/').filter(Boolean).slice(-2, -1)[0];
       const paper = paperId ? await loadTestPaperById(paperId) : null;
-      const questions =
-        (paper && (paper.questions && paper.questions.length ? paper.questions : (Array.isArray(paper.sections) ? paper.sections.flatMap(s => s.questions || []) : null))) ||
-        body.questions ||
-        [];
-      if (!Array.isArray(questions) || !questions.length) return jsonResponse({ error: 'EMPTY_EXAM', message: 'Chưa có câu hỏi để chấm bài.' }, 400);
-      if (questions.some(q => ![q.correctAnswer, q.answer, q.correctOption].some(answer => answer !== undefined && answer !== null && String(answer).trim() !== ''))) {
-        return jsonResponse({ error: 'ANSWER_KEY_UNAVAILABLE', message: 'Đề này chưa có đáp án chuẩn trong kho dữ liệu. Có thể lưu bài làm để xem lại, nhưng chưa thể tính điểm chính xác.' }, 409);
-      }
       const userAnswers = body.answers || body.userAnswers || {};
+      const normExamAns = v => (v === undefined || v === null)
+        ? ''
+        : String(v).trim().replace(/\s+/g, '').replace(/[，。！？,.!?]/g, '').toUpperCase();
+      const readUserAns = (q, idx) => {
+        const candKeys = [q.questionId, q.id, q._id, q.number, q.questionNumber];
+        const hasExplicitId = candKeys.some(ck => ck !== undefined && ck !== null && ck !== '');
+        if (!hasExplicitId) candKeys.push(idx + 1);
+        else if (candKeys.indexOf(idx + 1) === -1) candKeys.push(idx + 1);
+        for (const ck of candKeys) {
+          if (ck !== undefined && ck !== null && userAnswers[ck] !== undefined) return userAnswers[ck];
+        }
+        return undefined;
+      };
+      const hasValidKey = q => {
+        if (!q || q.type === 'writing_essay') return false;
+        const rk = q.correctAnswer ?? q.answer ?? q.correctOption;
+        return rk !== undefined && rk !== null && String(rk).trim() !== '';
+      };
+      const paperQs = (paper && (paper.questions && paper.questions.length ? paper.questions : (Array.isArray(paper.sections) ? paper.sections.flatMap(s => s.questions || []) : null))) || [];
+      const bodyQs = Array.isArray(body.questions) && body.questions.length ? body.questions : [];
+      const questions = bodyQs.some(hasValidKey) ? bodyQs : (paperQs.length ? paperQs : bodyQs);
+      if (!Array.isArray(questions) || !questions.length) return jsonResponse({ error: 'EMPTY_EXAM', message: 'Chưa có câu hỏi để chấm bài.' }, 400);
+
+      const gradableIndices = [];
+      questions.forEach((q, idx) => {
+        if (hasValidKey(q)) gradableIndices.push(idx);
+      });
+
+      const st = getLocalState();
+      if (gradableIndices.length === 0) {
+        const answeredCount = questions.reduce((acc, q, idx) => {
+          const ua = readUserAns(q, idx);
+          return acc + (normExamAns(ua) !== '' ? 1 : 0);
+        }, 0);
+        const entry = {
+          paperId,
+          title: (paper && (paper.title || paper.testId)) || paperId,
+          score: null,
+          ungraded: true,
+          answeredCount,
+          total: questions.length,
+          passed: null,
+          at: new Date().toISOString()
+        };
+        st.examCount = (st.examCount || 0) + 1;
+        st.history = [entry, ...(st.history || []).slice(0, 49)];
+        saveLocalState(st);
+        recordStudyProgress({
+          minutes: Math.max(5, Number(body.durationMinutes) || 10),
+          sessionInc: 1,
+          examResult: entry
+        });
+        supabaseUpsert(st).catch(() => {});
+        return jsonResponse({
+          ok: true,
+          ungraded: true,
+          paperId,
+          score: null,
+          answeredCount,
+          totalQuestions: questions.length,
+          message: 'Đã lưu bài làm vào lịch sử thi (đề chính thức chưa kèm đáp án chuẩn để chấm điểm tự động).',
+          results: [],
+          entry
+        });
+      }
+
       let correctCount = 0;
-      const results = questions.map((q, idx) => {
-        const qId = q.id || q._id || q.number || q.questionNumber || idx + 1;
-        const userAns = userAnswers[qId] !== undefined ? userAnswers[qId] : userAnswers[idx];
+      const results = gradableIndices.map(idx => {
+        const q = questions[idx];
+        const qId = q.questionId || q.id || q._id || q.number || q.questionNumber || idx + 1;
+        const userAns = readUserAns(q, idx);
         const rightAns = q.correctAnswer ?? q.answer ?? q.correctOption;
-        const isCorrect = String(userAns || '').trim().toUpperCase() === String(rightAns || '').trim().toUpperCase();
+        const normU = normExamAns(userAns);
+        const normR = normExamAns(rightAns);
+        const isCorrect = Boolean(normU !== '' && normR !== '' && normU === normR);
         if (isCorrect) correctCount++;
         return {
           questionId: qId,
@@ -9079,16 +9404,15 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           explanation: q.explanationVi || q.explanation || ''
         };
       });
-      const total = questions.length || Object.keys(userAnswers).length || 1;
-      const score = Math.round((correctCount / total) * 100);
+      const total = gradableIndices.length;
+      const score = Math.round((correctCount / Math.max(1, total)) * 100);
 
-      const st = getLocalState();
       const entry = {
         paperId,
         title: (paper && (paper.title || paper.testId)) || paperId,
         score,
-        score300: Math.round((correctCount / total) * 300),
-        score200: Math.round((correctCount / total) * 200),
+        score300: Math.round((correctCount / Math.max(1, total)) * 300),
+        score200: Math.round((correctCount / Math.max(1, total)) * 200),
         correctCount,
         total,
         passed: score >= 60,
@@ -9819,17 +10143,26 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         } catch (_) {}
       }
     };
+    let spoke = false;
+    let wordTried = false;
+    const speakOnce = () => {
+      if (spoke) return;
+      spoke = true;
+      speakFallback();
+    };
     const tryWordAudioOrSpeak = () => {
+      if (wordTried) return;
+      wordTried = true;
       if (audioUrl !== 'tts' && cleanHz && cleanHz.length >= 2 && cleanHz.length <= 4) {
         try {
           const a = new window.Audio(rewriteMediaUrl(`https://static.xiehanzi.com/word_audios/${encodeURIComponent(cleanHz)}.mp3`));
           if (rate) a.playbackRate = rate;
-          a.onerror = speakFallback;
-          a.play().catch(speakFallback);
+          a.onerror = speakOnce;
+          a.play().catch(speakOnce);
           return;
         } catch (_) {}
       }
-      speakFallback();
+      speakOnce();
     };
     if (audioUrl && audioUrl !== 'tts' && !audioUrl.includes('media-signed/')) {
       // Skip known-missing 1-character MP3 paths under word_audios/ (avoids 404/ORB console errors)
@@ -10773,7 +11106,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       if (!val || !q) return false;
       if (q.type === 'mcq') {
         const rightKey = q.answer !== undefined ? String(q.answer) : String.fromCharCode(65 + (q.correctIndex || 0));
-        return val === rightKey;
+        if (val === rightKey) return true;
+        if (typeof q.correctIndex === 'number' && Array.isArray(q.options) && q.options[q.correctIndex] !== undefined) {
+          const ci = q.correctIndex;
+          const co = q.options[ci];
+          const coKey = co && typeof co === 'object' ? String(co.id || co.key || String.fromCharCode(65 + ci)) : String.fromCharCode(65 + ci);
+          return val === coKey;
+        }
+        return false;
       }
       const refRaw = String(q.referenceAnswer || q.answer || '').trim();
       if (q.type === 'translate_vi_zh') {
@@ -10989,12 +11329,16 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               });
             }
             if (expEl) {
-              const rightIdx = options.findIndex((o, i) => (typeof o === 'object' ? String(o.id || o.key || String.fromCharCode(65 + i)) === rightAnswerKey : i === q.correctIndex));
+              const rightIdx = options.findIndex((o, i) => (
+                o !== null && typeof o === 'object'
+                  ? (String(o.id || o.key || String.fromCharCode(65 + i)) === rightAnswerKey || i === q.correctIndex)
+                  : (String.fromCharCode(65 + i) === rightAnswerKey || i === q.correctIndex)
+              ));
               const rightObj = rightIdx >= 0 ? options[rightIdx] : null;
               const rightDisplayedLetter = rightIdx >= 0 ? String.fromCharCode(65 + rightIdx) : rightAnswerKey;
-              const rightText = typeof rightObj === 'object' ? (rightObj.text || '') : (rightObj || '');
+              const rightText = (rightObj !== null && typeof rightObj === 'object') ? (rightObj.text || rightObj.label || '') : (rightObj || '');
               expEl.style.display = 'block';
-              expEl.innerHTML = `<strong>Đáp án đúng: ${escapeHtml(rightDisplayedLetter)}. ${escapeHtml(rightText)}</strong>${q.explanation ? `<div style="margin-top:4px;">${escapeHtml(q.explanation)}</div>` : ''}`;
+              expEl.innerHTML = `<strong>Đáp án đúng: ${escapeHtml(rightDisplayedLetter)}${rightText ? `. ${escapeHtml(rightText)}` : ''}</strong>${q.explanation ? `<div style="margin-top:4px;">${escapeHtml(q.explanation)}</div>` : ''}`;
             }
           } else if (expEl) {
             const trOk = isGrammarAnswerCorrect(q, userAnswers[idx]);
@@ -12785,6 +13129,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (hb) hb.style.display = hb.style.display === 'none' ? 'block' : 'none';
       };
     });
+    const blobUrls = {};
     root.querySelectorAll('[data-spk-exam-mic]').forEach(b => {
       b.onclick = async () => {
         const idx = Number(b.getAttribute('data-spk-exam-mic')) || 0;
@@ -12792,6 +13137,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           activeCaptures[idx].stop();
           return;
         }
+        Object.keys(activeCaptures).forEach(k => {
+          if (Number(k) !== idx && activeCaptures[k]) {
+            try { activeCaptures[k].stop(); } catch (_) {}
+          }
+        });
         const q = questions[idx];
         const scBadge = root.querySelector(`[data-spk-exam-score="${idx}"]`);
         const fbBox = root.querySelector(`[data-spk-exam-fb="${idx}"]`);
@@ -12816,8 +13166,16 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           }
         });
         activeCaptures[idx] = cap;
+        window.__xhzActiveSpeakingCapture = cap;
         const rec = await cap.promise;
         delete activeCaptures[idx];
+        if (window.__xhzActiveSpeakingCapture === cap) window.__xhzActiveSpeakingCapture = null;
+        if (blobUrls[idx] && (!rec || rec.audioUrl !== blobUrls[idx])) {
+          try { URL.revokeObjectURL(blobUrls[idx]); } catch (_) {}
+          delete blobUrls[idx];
+        }
+        if (rec && rec.audioUrl) blobUrls[idx] = rec.audioUrl;
+        if (!b.isConnected) return;
         b.style.background = '#4f46e5';
         b.textContent = '🎙️ Thu âm lại';
 
@@ -12825,7 +13183,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           const errSc = (rec && rec.errorCode === 'NO_SPEECH') ? 0 : null;
           if (errSc === 0) scores[idx] = 0;
           if (scBadge) {
-            scBadge.textContent = errSc === 0 ? '0/100 điểm' : 'Lỗi micro';
+            scBadge.textContent = errSc === 0 ? '0/100 điểm' : (rec && rec.errorCode === 'CANCELLED' ? 'Đã dừng' : 'Lỗi micro');
             scBadge.style.background = '#fee2e2';
             scBadge.style.color = '#b91c1c';
             scBadge.style.borderColor = '#fca5a5';
@@ -12838,16 +13196,21 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           return;
         }
 
-        const sc = Math.max(0, Math.min(100, Math.round(Number(rec.score))));
-        scores[idx] = sc;
-        if (sc > 0) {
-          recordStudyProgress({ voiceInc: 1, gradingInc: 1, minutes: 1, speakingItem: { key: q.hanzi, score: sc } });
+        const rawScore = Number(rec.score);
+        const sc = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0;
+        if (rec.unverified) {
+          delete scores[idx];
+        } else {
+          scores[idx] = sc;
+          if (sc > 0 && !rec._recordedByAssess) {
+            recordStudyProgress({ voiceInc: 1, gradingInc: 1, minutes: 1, speakingItem: { key: q.hanzi, score: sc } });
+          }
         }
         if (scBadge) {
           scBadge.textContent = rec.unverified ? 'Đã ghi âm (chưa chấm AI)' : `Đạt ${sc}/100 điểm`;
-          scBadge.style.background = sc >= 75 ? '#dcfce7' : sc >= 50 ? '#fef3c7' : '#fee2e2';
-          scBadge.style.color = sc >= 75 ? '#15803d' : sc >= 50 ? '#92400e' : '#b91c1c';
-          scBadge.style.borderColor = sc >= 75 ? '#16a34a' : sc >= 50 ? '#d97706' : '#dc2626';
+          scBadge.style.background = rec.unverified ? '#fef3c7' : sc >= 75 ? '#dcfce7' : sc >= 50 ? '#fef3c7' : '#fee2e2';
+          scBadge.style.color = rec.unverified ? '#92400e' : sc >= 75 ? '#15803d' : sc >= 50 ? '#92400e' : '#b91c1c';
+          scBadge.style.borderColor = rec.unverified ? '#d97706' : sc >= 75 ? '#16a34a' : sc >= 50 ? '#d97706' : '#dc2626';
         }
         if (fbBox) {
           fbBox.style.display = 'block';
@@ -13726,7 +14089,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       ['new-hsk-3', 'HSK 3.0 Cấp 3', '/data/grammar/new-hsk-level-3.json'],
       ['hsk-1', 'HSK 2.0 Cấp 1', '/data/grammar/hsk-level-1.json'],
       ['hsk-2', 'HSK 2.0 Cấp 2', '/data/grammar/hsk-level-2.json'],
-      ['hsk-3', 'HSK 2.0 Cấp 3', '/data/grammar/hsk-level-3.json']
+      ['hsk-3', 'HSK 2.0 Cấp 3', '/data/grammar/hsk-level-3.json'],
+      ['hsk-4', 'HSK 2.0 Cấp 4', '/data/grammar/hsk-level-4.json'],
+      ['hsk-5', 'HSK 2.0 Cấp 5', '/data/grammar/hsk-level-5.json'],
+      ['hsk-6', 'HSK 2.0 Cấp 6', '/data/grammar/hsk-level-6.json']
     ];
     const loaded = await Promise.all(files.map(f => loadLocalJson(f[2]).catch(() => null)));
     const prog = typeof getRealProgress === 'function' ? getRealProgress() : {};
@@ -13899,6 +14265,18 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     let curIdx = 0;
     let curRate = 1.0;
     let activeCat = 'all';
+    let activeShCap = null;
+    let lastShBlobUrl = '';
+    const stopActiveShCapture = () => {
+      if (activeShCap) {
+        try { activeShCap.stop(); } catch (_) {}
+        activeShCap = null;
+      }
+      if (window.__xhzActiveSpeakingCapture) {
+        try { window.__xhzActiveSpeakingCapture.stop(); } catch (_) {}
+        window.__xhzActiveSpeakingCapture = null;
+      }
+    };
 
     root.innerHTML = `
       <div id="xhz-shadowing-root" style="max-width:960px;margin:0 auto;">
@@ -13968,6 +14346,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
       stageEl.querySelectorAll('[data-sh-rate]').forEach(b => {
         b.onclick = () => {
+          stopActiveShCapture();
           curRate = Number(b.getAttribute('data-sh-rate')) || 1.0;
           renderShadowingUI();
           playPronunciation(cur.hanzi, 'tts', curRate);
@@ -13976,9 +14355,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       stageEl.querySelector('#xhz-sh-listen').onclick = () => playPronunciation(cur.hanzi, 'tts', curRate);
       stageEl.querySelector('#xhz-sh-slow').onclick = () => playPronunciation(cur.hanzi, 'tts', 0.65);
       stageEl.querySelector('#xhz-sh-copy').onclick = () => copyStudyText(`${cur.hanzi} (${cur.pinyin})`, cur.hanzi);
-      stageEl.querySelector('#xhz-sh-prev').onclick = () => { curIdx = (curIdx - 1 + list.length) % list.length; renderShadowingUI(); };
-      stageEl.querySelector('#xhz-sh-next').onclick = () => { curIdx = (curIdx + 1) % list.length; renderShadowingUI(); };
-      let activeShCap = null;
+      stageEl.querySelector('#xhz-sh-prev').onclick = () => { stopActiveShCapture(); curIdx = (curIdx - 1 + list.length) % list.length; renderShadowingUI(); };
+      stageEl.querySelector('#xhz-sh-next').onclick = () => { stopActiveShCapture(); curIdx = (curIdx + 1) % list.length; renderShadowingUI(); };
       stageEl.querySelector('#xhz-sh-mic').onclick = async () => {
         const fbEl = stageEl.querySelector('#xhz-sh-feedback');
         const micBtn = stageEl.querySelector('#xhz-sh-mic');
@@ -13986,6 +14364,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           activeShCap.stop();
           return;
         }
+        const capHanzi = cur.hanzi;
         if (fbEl) fbEl.innerHTML = '🎙️ Đang nghe tiếng Trung (zh-CN)... Hãy đọc to câu trên rồi bấm lại để dừng &amp; chấm điểm!';
         if (micBtn) {
           micBtn.textContent = '⏹ Dừng & Chấm điểm';
@@ -13996,30 +14375,41 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           expectedPinyin: cur.pinyin,
           timeoutMs: 9000,
           onInterim: txt => {
-            if (fbEl && txt) fbEl.innerHTML = `🎙️ Đang nghe: <strong>“${escapeHtml(txt)}”</strong> — bấm nút đỏ để dừng &amp; chấm ngay`;
+            if (fbEl && fbEl.isConnected && txt) fbEl.innerHTML = `🎙️ Đang nghe: <strong>“${escapeHtml(txt)}”</strong> — bấm nút đỏ để dừng &amp; chấm ngay`;
           }
         });
         activeShCap = cap;
+        window.__xhzActiveSpeakingCapture = cap;
         const rec = await cap.promise;
-        activeShCap = null;
-        if (micBtn) {
+        if (activeShCap === cap) activeShCap = null;
+        if (window.__xhzActiveSpeakingCapture === cap) window.__xhzActiveSpeakingCapture = null;
+        if (lastShBlobUrl && (!rec || rec.audioUrl !== lastShBlobUrl)) {
+          try { URL.revokeObjectURL(lastShBlobUrl); } catch (_) {}
+          lastShBlobUrl = '';
+        }
+        if (rec && rec.audioUrl) lastShBlobUrl = rec.audioUrl;
+        if (!stageEl.isConnected) return;
+        if (micBtn && micBtn.isConnected) {
           micBtn.textContent = '🎙️ Thu âm nhại lại';
           micBtn.style.background = '#4f46e5';
         }
         if (!rec || !rec.ok) {
-          if (fbEl) {
+          if (fbEl && fbEl.isConnected) {
             fbEl.innerHTML = `<span style="color:#dc2626;">⚠️ ${escapeHtml((rec && (rec.errorMessage || rec.feedback)) || 'Không thu được âm thanh. Hãy kiểm tra micro và thử lại.')}</span>` +
               (rec && rec.audioUrl ? `<div style="margin-top:8px;"><audio controls src="${rec.audioUrl}" style="height:34px;max-width:100%;"></audio></div>` : '');
           }
           return;
         }
-        const score = Math.max(0, Math.min(100, Math.round(Number(rec.score))));
-        spkScores[cur.hanzi] = { score, updatedAt: Date.now() };
-        if (score > 0) {
-          recordStudyProgress({ voiceInc: 1, gradingInc: 1, minutes: 1, speakingItem: { key: cur.hanzi, score } });
+        const rawScore = Number(rec.score);
+        const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0;
+        if (!rec.unverified) {
+          spkScores[capHanzi] = { score, updatedAt: Date.now() };
+          if (score > 0 && !rec._recordedByAssess) {
+            recordStudyProgress({ voiceInc: 1, gradingInc: 1, minutes: 1, speakingItem: { key: capHanzi, score } });
+          }
         }
-        if (fbEl) {
-          const colorHex = score >= 85 ? '#15803d' : score >= 60 ? '#b45309' : '#dc2626';
+        if (fbEl && fbEl.isConnected) {
+          const colorHex = rec.unverified ? '#b45309' : score >= 85 ? '#15803d' : score >= 60 ? '#b45309' : '#dc2626';
           fbEl.innerHTML =
             `<div style="color:${colorHex};">${rec.unverified ? '🎙️ Đã thu âm để bạn nghe lại' : `📊 Đạt <strong>${score}%</strong>`} — ${escapeHtml(rec.feedback || '')}</div>` +
             (rec.transcript ? `<div style="margin-top:4px;font-size:13px;color:#57534e;">Nghe được: <strong>${escapeHtml(rec.transcript)}</strong></div>` : '') +
@@ -14050,6 +14440,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       }).join('');
       listEl.querySelectorAll('[data-sh-pick]').forEach(b => {
         b.onclick = () => {
+          stopActiveShCapture();
           curIdx = Number(b.getAttribute('data-sh-pick')) || 0;
           renderShadowingUI();
           const listNow = getFiltered();
@@ -14060,6 +14451,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
     root.querySelectorAll('.xhz-sh-cat').forEach(b => {
       b.onclick = () => {
+        stopActiveShCapture();
         activeCat = b.getAttribute('data-sh-cat') || 'all';
         curIdx = 0;
         root.querySelectorAll('.xhz-sh-cat').forEach(x => {
@@ -14233,7 +14625,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
                   <h3 style="font-size:16px;font-weight:800;color:#1c1917;margin:0 0 8px 0;">🏆 Dự đoán điểm thi HSK</h3>
                   <div style="font-size:34px;font-weight:900;color:#ea580c;">${predictedScore300} <span style="font-size:16px;font-weight:700;color:#78716c;">/ 300 điểm</span></div>
                   <p style="font-size:13px;color:#57534e;margin:6px 0 0 0;">
-                    ${latestExam ? `Dựa theo đề gần nhất (${latestExam.paperId || 'HSK'} · ${latestExam.score}%)` : 'Ước lượng dựa trên tiến độ 5 kỹ năng hiện tại.'}
+                    ${latestExam ? (latestExam.ungraded || latestExam.score === null ? `Đã làm ${escapeHtml(latestExam.paperId || 'HSK')} (${Number(latestExam.answeredCount) || 0} câu đã lưu)` : `Dựa theo đề gần nhất (${escapeHtml(latestExam.paperId || 'HSK')} · ${Number(latestExam.score) || 0}%)`) : 'Ước lượng dựa trên tiến độ 5 kỹ năng hiện tại.'}
                   </p>
                 </div>
                 <a href="/de-kiem-tra" style="display:inline-block;text-align:center;padding:10px 16px;border-radius:12px;background:#1c1917;color:#fff;font-weight:700;text-decoration:none;font-size:13px;">Vào Phòng thi thử HSK / YCT →</a>
@@ -14330,7 +14722,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const goalPct = Math.min(100, Math.round((todayMins / Math.max(1, dailyGoal)) * 100));
     const todayIso = new Date().toISOString().slice(0, 10);
     const curRun = (prog && prog.currentLessonId) || localStorage.getItem('httq_current_lesson_id') || 'hsk30.L1.P1.learn.1';
-    const doneToday = (prog && prog.dailyCompleted && prog.dailyCompleted[todayIso]) || {};
+    const doneToday = (prog && prog.dailyStepsByDate && prog.dailyStepsByDate[todayIso]) || {};
     document.title = 'Nhiệm vụ học tập hôm nay | Học Tiếng Trung';
 
     const focusPool = [
@@ -14345,7 +14737,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const missions = [
       {
         id: 'm-lesson',
-        done: Boolean(doneToday['step-learn-1'] || todayMins >= 5),
+        done: Boolean(doneToday['step-lesson-1'] || doneToday['step-learn-1'] || todayMins >= 5),
         badge: 'NHIỆM VỤ 1 · LỘ TRÌNH CHÍNH',
         title: `Học bài tiếp theo trên Lộ trình (${curRun})`,
         desc: 'Mở bài học chữ Hán, từ vựng và mẫu câu hội thoại tương tác có chấm điểm.',
@@ -14363,7 +14755,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       },
       {
         id: 'm-shadowing',
-        done: Boolean((prog.speakingAttempts || 0) > 0 && todayMins >= 8),
+        done: Boolean(doneToday['step-talk-1'] || (prog.voiceUsed || 0) > 0 || Object.keys(prog.speakingProgress || {}).length > 0),
         badge: 'NHIỆM VỤ 3 · PHẢN XẠ KHẨU NGỮ AI',
         title: 'Luyện nói Nhại âm AI (Shadowing) 5 câu giao tiếp',
         desc: 'Nghe mẫu bản xứ ở tốc độ 0.65×–1.0× và thu âm chấm điểm phát âm trực tiếp.',
@@ -14473,7 +14865,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       b.onclick = () => {
         const hz = b.getAttribute('data-tm-master') || '';
         if (!hz) return;
-        recordStudyProgress({ wordLearned: hz, minutes: 1 });
+        recordStudyProgress({ words: [hz], minutes: 1 });
         b.textContent = '✅ Đã thuộc';
         b.style.background = '#dcfce7';
         b.style.color = '#15803d';
@@ -14879,7 +15271,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             body: JSON.stringify({ key: entry.hanzi, hanzi: entry.hanzi, pinyin: entry.pinyin, meaningVi: entry.meaningVi, type: 'word' })
           });
         } catch (_) {}
-        recordStudyProgress({ wordLearned: entry.hanzi });
+        recordStudyProgress({ words: [entry.hanzi] });
         if (!curatedDecks['da-luu'].items.some(x => x.hanzi === entry.hanzi)) {
           curatedDecks['da-luu'].items.unshift(entry);
         }
@@ -15221,7 +15613,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           if (btn.getAttribute('data-tdc-correct') === '1') {
             combo++;
             score += 10 + combo * 2;
-            recordStudyProgress({ wordLearned: item.zh });
+            recordStudyProgress({ words: [item.zh] });
           } else {
             combo = 0;
           }
@@ -15234,7 +15626,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     };
 
     window.__xhzTdcTimer = setInterval(() => {
-      if (!root.isConnected || finished) {
+      if (!stageEl.isConnected || finished) {
         clearInterval(window.__xhzTdcTimer);
         window.__xhzTdcTimer = null;
         return;
@@ -15377,7 +15769,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         b.onclick = () => {
           const hz = b.getAttribute('data-kids-play') || '';
           playPronunciation(hz, 'tts', 0.9);
-          recordStudyProgress({ wordLearned: hz });
+          recordStudyProgress({ words: [hz] });
         };
       });
       gridEl.querySelectorAll('[data-kids-copy]').forEach(b => {
@@ -16120,7 +16512,15 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         }).filter(w => w.hanzi);
         stg = {
           stageKey: found.stageKey,
-          meta: { titleVi: found.titleVi || found.stageKey, handwriting: normWords.slice(0, 3).map(w => Array.from(w.hanzi)[0]).filter(Boolean) },
+          meta: {
+            titleVi: found.titleVi || found.stageKey,
+            handwriting: normWords.slice(0, 5).map(w => ({
+              char: Array.from(w.hanzi)[0],
+              pinyin: w.pinyin || '',
+              hanviet: w.hanviet || '',
+              fromWord: w.hanzi
+            })).filter(hw => hw.char)
+          },
           words: normWords
         };
       }
@@ -16647,6 +17047,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       state.readError = '';
       state.readFeedback = '';
       state.readSyllables = [];
+      if (state.readAudioUrl) {
+        try { URL.revokeObjectURL(state.readAudioUrl); } catch (_) {}
+      }
       state.readAudioUrl = '';
       state.readRecording = false;
       state.dlgQuestionIdx = 0;
@@ -16761,6 +17164,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const exclSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6.5v7"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>`;
 
     function advanceStep() {
+      if (state._matchAutoTimer) {
+        try { clearTimeout(state._matchAutoTimer); } catch (_) {}
+        state._matchAutoTimer = null;
+      }
+      if (window.__xhzRunnerMicCapture) {
+        try { window.__xhzRunnerMicCapture.stop(); } catch (_) {}
+        window.__xhzRunnerMicCapture = null;
+      }
       const curStep = getCurrentStep();
       if (curStep) {
         try {
@@ -17317,7 +17728,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             <div class="lp-type-preview" id="xhz-pinyin-preview">
               ${
                 previewConverted && previewConverted !== state.typedText.trim()
-                  ? `Hiển thị: <b>${previewConverted}</b>`
+                  ? `Hiển thị: <b>${escapeHtml(previewConverted)}</b>`
                   : 'Gõ âm tiết trước, rồi gõ số 1-4 hoặc chạm phím thanh.'
               }
             </div>
@@ -17380,7 +17791,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         footerBtnLabel = 'Tiếp tục';
         footerBtnDisabled = state.matchedPairs.length < leftItems.length;
         footerAction = () => {
-          if (state.matchedPairs.length >= leftItems.length) {
+          if (state.phase === 'answering' && state.matchedPairs.length >= leftItems.length) {
+            if (state._matchAutoTimer) {
+              try { clearTimeout(state._matchAutoTimer); } catch (_) {}
+              state._matchAutoTimer = null;
+            }
             submitGradedAnswer(true, '', null);
           }
         };
@@ -17975,6 +18390,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       const exitConfirm = runnerRoot.querySelector('#xhz-exit-confirm');
       if (exitConfirm) {
         exitConfirm.onclick = async () => {
+          if (window.__xhzRunnerMicCapture) {
+            try { window.__xhzRunnerMicCapture.stop(); } catch (_) {}
+            window.__xhzRunnerMicCapture = null;
+          }
+          if (state.readAudioUrl) {
+            try { URL.revokeObjectURL(state.readAudioUrl); } catch (_) {}
+            state.readAudioUrl = '';
+          }
           exitConfirm.textContent = 'Đang lưu...';
           exitConfirm.disabled = true;
           try {
@@ -18068,7 +18491,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           if (prevEl) {
             prevEl.innerHTML =
               conv && conv !== state.typedText.trim()
-                ? `Hiển thị: <b>${conv}</b>`
+                ? `Hiển thị: <b>${escapeHtml(conv)}</b>`
                 : 'Gõ âm tiết trước, rồi gõ số 1-4 hoặc chạm phím thanh.';
           }
           const primBtn = runnerRoot.querySelector('#xhz-runner-primary-btn');
@@ -18115,7 +18538,16 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             state.matchedPairs.push([lid, rid]);
             renderRunner();
             if (state.matchedPairs.length >= (state._leftItems || []).length) {
-              setTimeout(() => submitGradedAnswer(true, '', null), 300);
+              if (state._matchAutoTimer) {
+                try { clearTimeout(state._matchAutoTimer); } catch (_) {}
+              }
+              const doneStepIdx = state.stepIdx;
+              state._matchAutoTimer = setTimeout(() => {
+                state._matchAutoTimer = null;
+                if (state.phase === 'answering' && state.stepIdx === doneStepIdx) {
+                  submitGradedAnswer(true, '', null);
+                }
+              }, 300);
             }
           } else {
             state.matchWrongPair = [lid, rid];
@@ -18151,6 +18583,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           window.__xhzRunnerMicCapture.stop();
           return;
         }
+        const captureStepIdx = state.stepIdx;
         state.readRecording = true;
         state.readError = '';
         renderRunner();
@@ -18159,14 +18592,22 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           expectedPinyin: expectedPinyin || '',
           timeoutMs: 8500,
           onInterim: txt => {
+            if (captureStepIdx !== state.stepIdx) return;
             const liveEl = runnerRoot.querySelector('.lp-status-line') || runnerRoot.querySelector('#xhz-rp-status');
             if (liveEl && txt) liveEl.textContent = `🎙️ Đang nhận diện: "${txt}" — chạm lại micro để dừng`;
           }
         });
         window.__xhzRunnerMicCapture = cap;
         const res = await cap.promise;
-        window.__xhzRunnerMicCapture = null;
+        if (window.__xhzRunnerMicCapture === cap) window.__xhzRunnerMicCapture = null;
+        if (captureStepIdx !== state.stepIdx || !document.getElementById('xhz-lesson-runner-root')) {
+          if (res && res.audioUrl) { try { URL.revokeObjectURL(res.audioUrl); } catch (_) {} }
+          return;
+        }
         state.readRecording = false;
+        if (state.readAudioUrl && (!res || res.audioUrl !== state.readAudioUrl)) {
+          try { URL.revokeObjectURL(state.readAudioUrl); } catch (_) {}
+        }
         state.readAudioUrl = (res && res.audioUrl) || '';
         state.readSyllables = (res && Array.isArray(res.syllables)) ? res.syllables : [];
         if (!res || !res.ok) {
@@ -18176,14 +18617,17 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           renderRunner();
           return;
         }
-        state.readScore = Math.max(0, Math.min(100, Math.round(Number(res.score))));
+        const rawScore = Number(res.score);
+        state.readScore = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0;
         state.readTranscript = res.transcript || '';
         state.readFeedback = res.feedback || '';
         try {
-          if (expectedHanzi && state.readScore > 0) {
-            recordStudyProgress({ voiceInc: 1, gradingInc: 1, speakingItem: { key: expectedHanzi, score: state.readScore } });
-          } else if (state.readScore > 0) {
-            recordStudyProgress({ voiceInc: 1, gradingInc: 1 });
+          if (!res._recordedByAssess) {
+            if (expectedHanzi && state.readScore > 0) {
+              recordStudyProgress({ voiceInc: 1, gradingInc: 1, speakingItem: { key: expectedHanzi, score: state.readScore } });
+            } else if (state.readScore > 0) {
+              recordStudyProgress({ voiceInc: 1, gradingInc: 1 });
+            }
           }
         } catch (_) {}
         onDone();
@@ -18344,12 +18788,38 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
   // 6.10. Router Điều Phối Tất Cả Các Trang Chi Tiết Động
   // --------------------------------------------------------------------------
   let lastHandledFullUrl = '';
+  function cleanupTransientDynamicWidgets(targetIsLessonRunner) {
+    if (window.__xhzTdcTimer) {
+      try { clearInterval(window.__xhzTdcTimer); } catch (_) {}
+      window.__xhzTdcTimer = null;
+    }
+    if (window.__xhzActiveSpeakingCapture) {
+      try { window.__xhzActiveSpeakingCapture.stop(); } catch (_) {}
+      window.__xhzActiveSpeakingCapture = null;
+    }
+    if (!targetIsLessonRunner) {
+      if (window.__xhzRunnerMicCapture) {
+        try { window.__xhzRunnerMicCapture.stop(); } catch (_) {}
+        window.__xhzRunnerMicCapture = null;
+      }
+      const oldRunner = document.getElementById('xhz-lesson-runner-root');
+      if (oldRunner) oldRunner.remove();
+      if (window.__xhzLessonKeydownHandler) {
+        window.removeEventListener('keydown', window.__xhzLessonKeydownHandler);
+        window.__xhzLessonKeydownHandler = null;
+      }
+      const dRoot = document.getElementById('xhz-dynamic-page-root');
+      if (dRoot) dRoot.style.display = '';
+    }
+  }
   async function checkAndRenderDynamicPage() {
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
     const fullKey = pathname + window.location.search;
-    if (fullKey === lastHandledFullUrl && document.getElementById('xhz-dynamic-page-root')) return;
+    if (fullKey === lastHandledFullUrl && (document.getElementById('xhz-dynamic-page-root') || document.getElementById('xhz-lesson-runner-root'))) return;
 
     const parts = pathname.split('/').filter(Boolean);
+    const targetIsLessonRunner = Boolean(parts[0] === 'hoc' && (parts[1] === 'chang' || parts[1] === 'bai' || parts[1] === 'kiem-tra-cap' || parts[1] === 'noi') && parts.length >= 3);
+    cleanupTransientDynamicWidgets(targetIsLessonRunner);
     if ((parts[0] === 'han-tu' || parts[0] === 'hanzi-character' || parts[0] === 'character') && parts.length >= 2) {
       lastHandledFullUrl = fullKey;
       await renderCharacterDetailPage(parts.slice(1).join('/'));
@@ -18839,6 +19309,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     if (isDynamicSpaRoute(nextPath)) {
       e.preventDefault();
       e.stopPropagation();
+      if (document.getElementById('htq-cmdk-overlay')) closeCommandPalette();
       origPushState.call(history, null, '', targetUrl.pathname + targetUrl.search + targetUrl.hash);
       try { window.scrollTo(0, 0); } catch (_) {}
       Promise.resolve(checkAndRenderDynamicPage()).finally(() => {

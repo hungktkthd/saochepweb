@@ -107,8 +107,59 @@ function cleanAudioMimeType(rawMime) {
   return /^audio\/[a-z0-9.+-]+$/.test(base) ? base : "audio/webm";
 }
 
+const PINYIN_SYLLABLE_RE = /^(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uai|uan|van|üan|ie|iu|ia|ua|uo|ui|ve|üe|ai|ei|ao|ou|an|en|in|un|vn|ün|er|[aoeiuüv])(?:[1-5])?$/i;
+
+function splitConcatenatedPinyinChunk(chunk) {
+  const s = String(chunk || "").normalize("NFC").trim();
+  if (!s) return [];
+  if (s.length <= 1) return [s];
+
+  const stripAndValidate = (piece) => {
+    let toneCount = 0;
+    let plain = "";
+    for (const ch of piece) {
+      const low = ch.toLowerCase();
+      if (TONE_MARKS[low]) {
+        toneCount += 1;
+        plain += TONE_MARKS[low][0];
+      } else {
+        plain += low;
+      }
+    }
+    if (/[1-5]$/.test(plain)) {
+      if (toneCount > 0) return false;
+      toneCount = 1;
+    }
+    if (toneCount > 1) return false;
+    return PINYIN_SYLLABLE_RE.test(plain);
+  };
+
+  const n = s.length;
+  const dp = new Array(n + 1).fill(null);
+  dp[n] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    let best = null;
+    for (let len = Math.min(7, n - i); len >= 1; len--) {
+      const sub = s.slice(i, i + len);
+      if (!stripAndValidate(sub) || dp[i + len] === null) continue;
+      const candCount = 1 + dp[i + len].length;
+      if (!best || candCount < best.length) {
+        best = [sub, ...dp[i + len]];
+      }
+    }
+    dp[i] = best;
+  }
+  if (dp[0] && dp[0].length > 0) return dp[0];
+  return [s];
+}
+
 function cleanPinyinTokens(pinyin) {
-  return String(pinyin || "").match(/[\p{Script=Latin}\p{M}üÜ]+[1-5]?/gu) || [];
+  const rawChunks = String(pinyin || "").match(/[\p{Script=Latin}\p{M}üÜ]+[1-5]?/gu) || [];
+  const out = [];
+  for (const ch of rawChunks) {
+    out.push(...splitConcatenatedPinyinChunk(ch));
+  }
+  return out;
 }
 
 function lcsAlignIndices(expectedArr, spokenArr) {
@@ -605,7 +656,7 @@ module.exports = async function handler(req, res) {
   const rawKey = typeof rawBody.apiKey === "string" ? rawBody.apiKey.trim() : "";
   const clientApiKey = /^[A-Za-z0-9_-]{20,120}$/.test(rawKey) ? rawKey : "";
   const body =
-    rawBody.payload && typeof rawBody.payload === "object"
+    rawBody.payload && typeof rawBody.payload === "object" && !Array.isArray(rawBody.payload)
       ? { ...rawBody, ...rawBody.payload }
       : rawBody;
 
@@ -919,6 +970,9 @@ module.exports = async function handler(req, res) {
       const acoustic = body.acoustic && typeof body.acoustic === "object" ? body.acoustic : null;
 
       const chars = Array.from(hanzi).filter((ch) => /\p{Script=Han}/u.test(ch));
+      if (!chars.length) {
+        return res.status(400).json({ error: "INVALID_EXPECTED_HANZI", message: "Thiếu câu chữ Hán mẫu hợp lệ để chấm phát âm." });
+      }
       const pyTokens = cleanPinyinTokens(pinyin);
       const cleanB64 = audioBase64.replace(/^data:[^;]+;base64,/, "");
       const audioByteLen = cleanB64 ? Math.floor((cleanB64.length * 3) / 4) : 0;
@@ -995,9 +1049,15 @@ module.exports = async function handler(req, res) {
     // 4. PRACTICE RESULT AI READOUT
     // ------------------------------------------------------------------------
     if (action === "result-ai-readout" || action === "practice-readout") {
-      const correct = Number(body.correct ?? body.score ?? 0);
-      const total = Math.max(1, Number(body.total ?? body.questionCount ?? 10));
-      const pct = body.score !== undefined && body.total === undefined ? Number(body.score) : Math.round((correct / total) * 100);
+      const rawCorrect = Number(body.correct ?? body.score ?? 0);
+      const correct = Number.isFinite(rawCorrect) ? Math.max(0, rawCorrect) : 0;
+      const rawTotal = Number(body.total ?? body.questionCount ?? 10);
+      const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : 10;
+      const rawScore = Number(body.score);
+      const computedPct = body.score !== undefined && body.total === undefined
+        ? (Number.isFinite(rawScore) ? rawScore : 0)
+        : Math.round((correct / total) * 100);
+      const pct = Math.max(0, Math.min(100, Math.round(Number.isFinite(computedPct) ? computedPct : 0)));
       const mistakes = Array.isArray(body.mistakes) ? body.mistakes : [];
 
       const llmRes = await callLlmJson(

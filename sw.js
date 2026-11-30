@@ -1,5 +1,5 @@
-// Học Tiếng Trung — Hán Ngữ Studio Service Worker (v50.0)
-const CACHE_NAME = 'htq-studio-v50';
+// Học Tiếng Trung — Hán Ngữ Studio Service Worker (v51.0)
+const CACHE_NAME = 'htq-studio-v51';
 const SHELL_PRECACHE = [
   '/',
   '/hoc',
@@ -96,7 +96,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((c) => c || caches.match('/')))
+        .catch(() => caches.match(req).then((c) => c || (req.mode === 'navigate' ? caches.match('/') : new Response('', { status: 503 }))))
     );
   }
 });
