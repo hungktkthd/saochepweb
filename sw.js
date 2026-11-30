@@ -1,5 +1,5 @@
-// Học Tiếng Trung — Hán Ngữ Studio Service Worker (v53.0)
-const CACHE_NAME = 'htq-studio-v53';
+// Học Tiếng Trung — Hán Ngữ Studio Service Worker (v54.0)
+const CACHE_NAME = 'htq-studio-v54';
 const SHELL_PRECACHE = [
   '/',
   '/hoc',

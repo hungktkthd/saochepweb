@@ -150,6 +150,7 @@ function splitConcatenatedPinyinChunk(chunk) {
     dp[i] = best;
   }
   if (dp[0] && dp[0].length > 0) return dp[0];
+  if (!/[aoeiuüvāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i.test(s)) return [];
   return [s];
 }
 
@@ -160,6 +161,35 @@ function cleanPinyinTokens(pinyin) {
     out.push(...splitConcatenatedPinyinChunk(ch));
   }
   return out;
+}
+
+function normalizeSpokenChineseDigits(str) {
+  const DIGS = "零一二三四五六七八九";
+  const intToZh = (n) => {
+    const num = Math.floor(Number(n));
+    if (!Number.isFinite(num) || num < 0) return String(n);
+    if (num <= 9) return DIGS[num];
+    if (num < 20) return "十" + (num % 10 ? DIGS[num % 10] : "");
+    if (num < 100) return DIGS[Math.floor(num / 10)] + "十" + (num % 10 ? DIGS[num % 10] : "");
+    if (num < 1000) {
+      const h = Math.floor(num / 100);
+      const rem = num % 100;
+      if (rem === 0) return DIGS[h] + "百";
+      if (rem < 10) return DIGS[h] + "百零" + DIGS[rem];
+      return DIGS[h] + "百" + (rem < 20 ? "一" + intToZh(rem) : intToZh(rem));
+    }
+    if (num < 10000) {
+      const th = Math.floor(num / 1000);
+      const rem = num % 1000;
+      if (rem === 0) return DIGS[th] + "千";
+      if (rem < 100) return DIGS[th] + "千零" + (rem >= 10 && rem < 20 ? "一" + intToZh(rem) : intToZh(rem));
+      return DIGS[th] + "千" + intToZh(rem);
+    }
+    return Array.from(String(num)).map((d) => DIGS[Number(d)] || d).join("");
+  };
+  return String(str || "")
+    .replace(/\b((?:19|20)\d{2})\s*年/g, (_, y) => Array.from(y).map((d) => DIGS[Number(d)]).join("") + "年")
+    .replace(/\d+/g, (m) => (m.length > 4 || (m.length > 1 && m.startsWith("0"))) ? Array.from(m).map((d) => DIGS[Number(d)] || d).join("") : intToZh(Number(m)));
 }
 
 function lcsAlignIndices(expectedArr, spokenArr) {
@@ -227,17 +257,20 @@ function gradePronunciationServer({ hanzi, pinyin, transcriptHeard, alternatives
     .filter(Boolean);
 
   let bestCandidate = String(transcriptHeard || "").trim();
-  let bestAlign = lcsAlignIndices(targetChars, Array.from(bestCandidate).filter((ch) => /\p{Script=Han}/u.test(ch)));
+  let bestCandidateNorm = normalizeSpokenChineseDigits(bestCandidate);
+  let bestAlign = lcsAlignIndices(targetChars, Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch)));
   for (const cand of candidates) {
-    const spChars = Array.from(cand).filter((ch) => /\p{Script=Han}/u.test(ch));
+    const candNorm = normalizeSpokenChineseDigits(cand);
+    const spChars = Array.from(candNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
     const al = lcsAlignIndices(targetChars, spChars);
     if (al.matchedCount > bestAlign.matchedCount || (al.matchedCount === bestAlign.matchedCount && al.extraCount < bestAlign.extraCount)) {
       bestCandidate = cand;
+      bestCandidateNorm = candNorm;
       bestAlign = al;
     }
   }
 
-  const spokenHanziChars = Array.from(bestCandidate).filter((ch) => /\p{Script=Han}/u.test(ch));
+  const spokenHanziChars = Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
   if (!spokenHanziChars.length) {
     if (hasTranscriptField) {
       return {

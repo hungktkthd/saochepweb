@@ -384,6 +384,10 @@ button[data-testid="capy-bubble-hint"] {
   pointer-events: none !important;
 }
 @media (min-width: 769px) {
+  body:has(button[aria-label="Gửi góp ý"]:not(.invisible)) button[data-testid="capy-bubble"][data-side="right"]:not(.capy-companion_dragging__awt_M),
+  body:has(button[aria-label="Gửi góp ý"]:not(.invisible)) button[data-testid="capy-bubble"][data-side="right"][data-peek]:not(.capy-companion_dragging__awt_M) {
+    right: 142px !important;
+  }
   body:not(:has(button[aria-label="Gửi góp ý"]:not(.invisible))) button[data-testid="capy-bubble"][data-side="right"]:not(.capy-companion_dragging__awt_M),
   body:not(:has(button[aria-label="Gửi góp ý"]:not(.invisible))) button[data-testid="capy-bubble"][data-side="right"][data-peek]:not(.capy-companion_dragging__awt_M) {
     right: 16px !important;
@@ -1428,7 +1432,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               if (confCnt > 0) session.confidence = confSum / confCnt;
             };
             rec.onerror = ev => {
-              session.srError = (ev && ev.error) || 'sr-error';
+              const code = String((ev && ev.error) || 'sr-error');
+              if (code === 'aborted' && session._stopping) return;
+              if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'network' || code === 'audio-capture' || code === 'language-not-supported' || code === 'sr-start-failed') {
+                session.srError = code;
+              }
             };
             rec.onend = () => {
               if (session._stopping) finishFinal();
@@ -2695,8 +2703,38 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     }
   }
 
+  function normalizeSpokenChineseDigits(str) {
+    const DIGS = '零一二三四五六七八九';
+    const intToZh = n => {
+      const num = Math.floor(Number(n));
+      if (!Number.isFinite(num) || num < 0) return String(n);
+      if (num <= 9) return DIGS[num];
+      if (num < 20) return '十' + (num % 10 ? DIGS[num % 10] : '');
+      if (num < 100) return DIGS[Math.floor(num / 10)] + '十' + (num % 10 ? DIGS[num % 10] : '');
+      if (num < 1000) {
+        const h = Math.floor(num / 100);
+        const rem = num % 100;
+        if (rem === 0) return DIGS[h] + '百';
+        if (rem < 10) return DIGS[h] + '百零' + DIGS[rem];
+        return DIGS[h] + '百' + (rem < 20 ? '一' + intToZh(rem) : intToZh(rem));
+      }
+      if (num < 10000) {
+        const th = Math.floor(num / 1000);
+        const rem = num % 1000;
+        if (rem === 0) return DIGS[th] + '千';
+        if (rem < 100) return DIGS[th] + '千零' + (rem >= 10 && rem < 20 ? '一' + intToZh(rem) : intToZh(rem));
+        return DIGS[th] + '千' + intToZh(rem);
+      }
+      return Array.from(String(num)).map(d => DIGS[Number(d)] || d).join('');
+    };
+    return String(str || '')
+      .replace(/\b((?:19|20)\d{2})\s*年/g, (_, y) => Array.from(y).map(d => DIGS[Number(d)]).join('') + '年')
+      .replace(/\d+/g, m => (m.length > 4 || (m.length > 1 && m.startsWith('0'))) ? Array.from(m).map(d => DIGS[Number(d)] || d).join('') : intToZh(Number(m)));
+  }
+
   const PINYIN_SYLLABLE_RE = /^(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uai|uan|van|üan|ie|iu|ia|ua|uo|ui|ve|üe|ai|ei|ao|ou|an|en|in|un|vn|ün|er|[aoeiuüv])(?:[1-5])?$/i;
   const PINYIN_TONE_STRIP = { 'ā':'a','á':'a','ǎ':'a','à':'a','ē':'e','é':'e','ě':'e','è':'e','ī':'i','í':'i','ǐ':'i','ì':'i','ō':'o','ó':'o','ǒ':'o','ò':'o','ū':'u','ú':'u','ǔ':'u','ù':'u','ǖ':'ü','ǘ':'ü','ǚ':'ü','ǜ':'ü' };
+  const PINYIN_VOWEL_RE = /[aoeiuüvāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i;
   function splitPinyinSyllables(rawPy) {
     const chunks = String(rawPy || '').match(/[\p{Script=Latin}\p{M}üÜ]+[1-5]?/gu) || [];
     const out = [];
@@ -2733,7 +2771,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         dp[i] = best;
       }
       if (dp[0] && dp[0].length > 0) out.push(...dp[0]);
-      else out.push(s);
+      else if (PINYIN_VOWEL_RE.test(s)) out.push(s);
     }
     return out;
   }
@@ -2781,17 +2819,20 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       .map(s => String(s || '').trim())
       .filter(Boolean);
     let bestCand = String(transcriptHeard || '').trim();
-    let bestAlign = lcsAlignHanzi(targetChars, Array.from(bestCand).filter(ch => /[\u4e00-\u9fff]/.test(ch)));
+    let bestCandNorm = normalizeSpokenChineseDigits(bestCand);
+    let bestAlign = lcsAlignHanzi(targetChars, Array.from(bestCandNorm).filter(ch => /[\u4e00-\u9fff]/.test(ch)));
     for (const c of candidates) {
-      const sp = Array.from(c).filter(ch => /[\u4e00-\u9fff]/.test(ch));
+      const cNorm = normalizeSpokenChineseDigits(c);
+      const sp = Array.from(cNorm).filter(ch => /[\u4e00-\u9fff]/.test(ch));
       const al = lcsAlignHanzi(targetChars, sp);
       if (al.matchedCount > bestAlign.matchedCount || (al.matchedCount === bestAlign.matchedCount && al.extraCount < bestAlign.extraCount)) {
         bestCand = c;
+        bestCandNorm = cNorm;
         bestAlign = al;
       }
     }
 
-    const spokenChars = Array.from(bestCand).filter(ch => /[\u4e00-\u9fff]/.test(ch));
+    const spokenChars = Array.from(bestCandNorm).filter(ch => /[\u4e00-\u9fff]/.test(ch));
     if (!spokenChars.length) {
       if (!hasTranscriptField || !srSupported) {
         return {
@@ -2858,16 +2899,34 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           const spCh = unmatchedSpoken[ui];
           const spInfo = parsePinyinSyllable(charPinyinMap.get(spCh) || '');
           if (!spInfo.base) continue;
-          if (spInfo.base === expInfo.base) {
+          if (spInfo.base === expInfo.base && spInfo.tone === expInfo.tone) {
+            matchedNeighbor = { ui, spCh, spInfo };
+            neighborKind = 'homophone';
+            break;
+          }
+          if (spInfo.base === expInfo.base && neighborKind !== 'tone') {
             matchedNeighbor = { ui, spCh, spInfo };
             neighborKind = 'tone';
-            break;
           }
           if (!matchedNeighbor && ((expInfo.initial && spInfo.initial === expInfo.initial) || (expInfo.final.length >= 2 && spInfo.final === expInfo.final))) {
             matchedNeighbor = { ui, spCh, spInfo };
             neighborKind = expInfo.final === spInfo.final ? 'initial' : 'final';
           }
         }
+      }
+      if (matchedNeighbor && neighborKind === 'homophone') {
+        usedUnmatched.add(matchedNeighbor.ui);
+        weightSum += 1.0;
+        exactCount += 1;
+        return {
+          hanzi: ch,
+          pinyin: expInfo.py,
+          expectedTone: expInfo.tone,
+          status: 'good',
+          issue: null,
+          score: 95,
+          comment: `Phát âm chuẩn đồng âm "${ch}" (${expInfo.py}, nhận diện "${matchedNeighbor.spCh}").`
+        };
       }
       if (matchedNeighbor && neighborKind === 'tone') {
         usedUnmatched.add(matchedNeighbor.ui);
@@ -3037,12 +3096,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       let rec = null;
+      let committedTranscript = '';
       let finalTranscript = '';
       let interimTranscript = '';
       const altSet = new Set();
       let confidence = 0;
       let srEnded = !SR;
-      let srError = null;
+      let srFatalError = null;
+      let restartCount = 0;
       if (SR) {
         try {
           rec = new SR();
@@ -3073,16 +3134,35 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             interimTranscript = iTxt.trim();
             if (cCnt > 0) confidence = cSum / cCnt;
             if (typeof onInterim === 'function') {
-              const combined = [finalTranscript, interimTranscript].filter(Boolean).join('').trim();
+              const combined = [committedTranscript, finalTranscript, interimTranscript].filter(Boolean).join('').trim();
               try { onInterim(combined); } catch (_) {}
             }
           };
-          rec.onerror = ev => { srError = (ev && ev.error) || 'sr-error'; };
-          rec.onend = () => { srEnded = true; };
+          rec.onerror = ev => {
+            const code = String((ev && ev.error) || 'sr-error');
+            if (code === 'aborted' && settled) return;
+            if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'network' || code === 'audio-capture' || code === 'language-not-supported') {
+              srFatalError = code;
+            }
+          };
+          rec.onend = () => {
+            if (!settled && !srFatalError && restartCount < 3) {
+              const partial = [finalTranscript, interimTranscript].filter(Boolean).join('').trim();
+              if (partial) committedTranscript = [committedTranscript, partial].filter(Boolean).join('');
+              finalTranscript = '';
+              interimTranscript = '';
+              restartCount += 1;
+              try {
+                rec.start();
+                return;
+              } catch (_) {}
+            }
+            srEnded = true;
+          };
           rec.start();
         } catch (srEx) {
           srEnded = true;
-          srError = String((srEx && srEx.message) || 'sr-failed');
+          srFatalError = String((srEx && srEx.message) || 'sr-failed');
         }
       }
 
@@ -3185,7 +3265,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (decodedAcoustic) acoustic = decodedAcoustic;
       }
 
-      const spokenText = [finalTranscript, interimTranscript].filter(Boolean).join('').trim();
+      const spokenText = [committedTranscript, finalTranscript, interimTranscript].filter(Boolean).join('').trim();
       const alts = Array.from(altSet);
       const charMap = await getCharPinyinMap();
 
@@ -3196,8 +3276,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         alternatives: alts,
         confidence,
         acoustic,
-        srSupported: Boolean(SR),
-        hasTranscriptField: Boolean(SR && !srError),
+        srSupported: Boolean(SR && !srFatalError),
+        hasTranscriptField: Boolean(SR && !srFatalError),
         charPinyinMap: charMap
       });
 
@@ -3213,7 +3293,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             alternatives: alts,
             confidence,
             acoustic,
-            srSupported: Boolean(SR && !srError)
+            srSupported: Boolean(SR && !srFatalError)
           })
         });
         if (apiResp && apiResp.ok) {
@@ -4931,6 +5011,64 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           chYou && String(chYou.meaningVi || chYou.m || '').includes('sở hữu') &&
           hocHtml.includes('href="https://hoctiengtrungquoc.vercel.app/hoc"') &&
           !notFoundHtml.includes('rel="canonical"')
+        );
+      });
+      await runCheck('w54-pronunciation-homophone-and-digit-normalization', async () => {
+        const cmap = await getCharPinyinMap();
+        const rHomo = window.__xhzGradePronunciation({
+          expectedHanzi: '他喜欢喝茶',
+          expectedPinyin: 'tā xǐhuan hē chá',
+          transcriptHeard: '她喜欢喝茶',
+          charPinyinMap: cmap
+        });
+        const rDigit = window.__xhzGradePronunciation({
+          expectedHanzi: '我每天早上七点起床',
+          expectedPinyin: 'Wǒ měitiān zǎoshang qī diǎn qǐchuáng',
+          transcriptHeard: '我每天早上7点起床',
+          charPinyinMap: cmap
+        });
+        const rTwenty = window.__xhzGradePronunciation({
+          expectedHanzi: '二十分钟',
+          expectedPinyin: 'èrshí fēnzhōng',
+          transcriptHeard: '20分钟',
+          charPinyinMap: cmap
+        });
+        const rTone = window.__xhzGradePronunciation({
+          expectedHanzi: '买',
+          expectedPinyin: 'mǎi',
+          transcriptHeard: '卖',
+          charPinyinMap: cmap
+        });
+        const rHskAcronym = window.__xhzGradePronunciation({
+          expectedHanzi: '通过HSK考试',
+          expectedPinyin: 'tōngguò HSK kǎoshì',
+          transcriptHeard: '通过考试',
+          charPinyinMap: cmap
+        });
+        return Boolean(
+          rHomo && rHomo.score >= 90 && rHomo.syllables[0] && rHomo.syllables[0].status === 'good' &&
+          rDigit && rDigit.score >= 90 && rDigit.syllables[5] && rDigit.syllables[5].status === 'good' &&
+          rTwenty && rTwenty.score >= 90 &&
+          rTone && rTone.syllables[0] && rTone.syllables[0].status === 'warning' && rTone.syllables[0].issue === 'tone' &&
+          rHskAcronym && rHskAcronym.syllables[2] && rHskAcronym.syllables[2].pinyin === 'kǎo' && rHskAcronym.score >= 90
+        );
+      });
+      await runCheck('w54-speaking-capture-resilience-and-unverified-runner', () => {
+        const scSrc = typeof startSpeakingCapture === 'function' ? startSpeakingCapture.toString() : '';
+        const srSrc = typeof renderStudyStageOrRunPage === 'function' ? renderStudyStageOrRunPage.toString() : '';
+        return Boolean(
+          scSrc.includes('srFatalError') &&
+          scSrc.includes('committedTranscript') &&
+          srSrc.includes('readUnverified')
+        );
+      });
+      await runCheck('w54-desktop-capy-feedback-gap-142px', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('body:has(button[aria-label="Gửi góp ý"]:not(.invisible))') &&
+          txt.includes('right: 142px !important;')
         );
       });
     } finally {
@@ -13559,7 +13697,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (fbBox) {
           fbBox.style.display = 'block';
           fbBox.innerHTML = `
-            <div style="font-weight:700;color:${sc >= 75 ? '#15803d' : sc >= 50 ? '#92400e' : '#b91c1c'};">${escapeHtml(rec.feedback || '')}</div>
+            <div style="font-weight:700;color:${rec.unverified ? '#92400e' : sc >= 75 ? '#15803d' : sc >= 50 ? '#92400e' : '#b91c1c'};">${escapeHtml(rec.feedback || '')}</div>
             ${rec.transcript ? `<div style="margin-top:4px;font-size:13px;color:#57534e;">Mình nghe được: <strong>${escapeHtml(rec.transcript)}</strong></div>` : ''}
             ${renderSyllableChipsHtml(rec.syllables)}
             ${rec.audioUrl ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:12px;font-weight:700;color:#57534e;">Giọng bạn:</span><audio controls src="${rec.audioUrl}" style="height:34px;max-width:100%;"></audio></div>` : ''}
@@ -17400,6 +17538,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       writePhaseIdx: 0, // 0: Xem (demo), 1: Tô theo (trace), 2: Tự viết (recall)
       writeQuizDone: false,
       readRecorded: false,
+      readUnverified: false,
       readScore: null,
       readTranscript: '',
       readError: '',
@@ -17428,6 +17567,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       state.writePhaseIdx = 0;
       state.writeQuizDone = false;
       state.readRecorded = false;
+      state.readUnverified = false;
       state.readScore = null;
       state.readTranscript = '';
       state.readError = '';
@@ -18368,8 +18508,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             <button type="button" class="lp-mic ${state.readRecorded || state.readRecording ? 'rec' : ''}" id="xhz-read-mic-btn" aria-label="${state.readRecording ? 'Dừng ghi âm và chấm điểm' : 'Bắt đầu ghi âm'}" style="${state.readRecording ? 'background:#e11d48;color:#fff;' : ''}">
               <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></svg>
             </button>
-            <p class="lp-status-line" role="status" aria-live="polite" style="${state.readError ? 'color:#dc2626;' : ''}">
-              ${state.readRecording ? '⏹ Đang nghe... Chạm lại micro để dừng &amp; chấm điểm' : state.readError ? `⚠️ ${escapeHtml(state.readError)}` : state.readRecorded ? `Đã chấm phát âm: <b>${state.readScore}%</b>${state.readTranscript ? ` (Nghe được: “${escapeHtml(state.readTranscript)}”)` : ''}` : 'Chạm biểu tượng micro để đọc to câu trên'}
+            <p class="lp-status-line" role="status" aria-live="polite" style="${state.readError ? 'color:#dc2626;' : state.readUnverified ? 'color:#92400e;' : ''}">
+              ${state.readRecording ? '⏹ Đang nghe... Chạm lại micro để dừng &amp; chấm điểm' : state.readError ? `⚠️ ${escapeHtml(state.readError)}` : state.readUnverified ? 'Đã thu âm giọng nói (nghe lại bên dưới; trình duyệt chưa hỗ trợ chấm tự động zh-CN)' : state.readRecorded ? `Đã chấm phát âm: <b>${state.readScore}%</b>${state.readTranscript ? ` (Nghe được: “${escapeHtml(state.readTranscript)}”)` : ''}` : 'Chạm biểu tượng micro để đọc to câu trên'}
             </p>
             ${state.readRecorded && state.readSyllables && state.readSyllables.length ? renderSyllableChipsHtml(state.readSyllables) : ''}
             ${state.readAudioUrl ? `<audio controls src="${state.readAudioUrl}" style="height:34px;max-width:100%;"></audio>` : ''}
@@ -18514,8 +18654,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               <button type="button" class="lp-mic ${state.roleplaySpoken || state.readRecording ? 'rec' : ''}" id="xhz-rp-mic-btn" aria-label="${state.readRecording ? 'Dừng ghi âm nhập vai' : 'Đọc to câu trả lời'}" style="${state.readRecording ? 'background:#e11d48;color:#fff;' : ''}">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></svg>
               </button>
-              <p class="lp-status-line" id="xhz-rp-status" role="status" aria-live="polite" style="${state.readError ? 'color:#dc2626;' : ''}">
-                ${state.readRecording ? '⏹ Đang nghe... Chạm lại micro để dừng &amp; chấm điểm' : state.readError ? `⚠️ ${escapeHtml(state.readError)}` : state.roleplaySpoken ? `Đã chấm phát âm nhập vai: <b>${state.readScore}%</b>${state.readTranscript ? ` (Nghe được: “${escapeHtml(state.readTranscript)}”)` : ''}` : 'Chạm micro để nói câu đã chọn'}
+              <p class="lp-status-line" id="xhz-rp-status" role="status" aria-live="polite" style="${state.readError ? 'color:#dc2626;' : state.readUnverified ? 'color:#92400e;' : ''}">
+                ${state.readRecording ? '⏹ Đang nghe... Chạm lại micro để dừng &amp; chấm điểm' : state.readError ? `⚠️ ${escapeHtml(state.readError)}` : state.readUnverified ? 'Đã thu âm giọng nói (nghe lại bên dưới; trình duyệt chưa hỗ trợ chấm tự động zh-CN)' : state.roleplaySpoken ? `Đã chấm phát âm nhập vai: <b>${state.readScore}%</b>${state.readTranscript ? ` (Nghe được: “${escapeHtml(state.readTranscript)}”)` : ''}` : 'Chạm micro để nói câu đã chọn'}
               </p>
               ${state.roleplaySpoken && state.readSyllables && state.readSyllables.length ? renderSyllableChipsHtml(state.readSyllables) : ''}
               ${state.readAudioUrl ? `<audio controls src="${state.readAudioUrl}" style="height:34px;max-width:100%;"></audio>` : ''}
@@ -18526,7 +18666,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         footerBtnLabel = 'Tiếp tục';
         footerBtnDisabled = !state.roleplaySpoken && p.allowSkip === false;
         footerAction = () => {
-          const isOkRp = state.roleplaySpoken ? Number(state.readScore) >= 60 : true;
+          const isOkRp = (state.roleplaySpoken && !state.readUnverified) ? Number(state.readScore) >= 60 : true;
           submitGradedAnswer(isOkRp, pickedChoice.hanzi || '', {
             hanzi: pickedChoice.hanzi || '',
             pinyin: pickedChoice.pinyin || '',
@@ -19018,18 +19158,20 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         state.readAudioUrl = (res && res.audioUrl) || '';
         state.readSyllables = (res && Array.isArray(res.syllables)) ? res.syllables : [];
         if (!res || !res.ok) {
+          state.readUnverified = false;
           state.readScore = (res && res.errorCode === 'NO_SPEECH') ? 0 : null;
           state.readTranscript = (res && res.transcript) || '';
           state.readError = (res && (res.errorMessage || res.feedback)) || 'Không thu được giọng nói. Hãy kiểm tra micro và thử lại.';
           renderRunner();
           return;
         }
+        state.readUnverified = Boolean(res.unverified);
         const rawScore = Number(res.score);
         state.readScore = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0;
         state.readTranscript = res.transcript || '';
         state.readFeedback = res.feedback || '';
         try {
-          if (!res._recordedByAssess) {
+          if (!res._recordedByAssess && !res.unverified) {
             if (expectedHanzi && state.readScore > 0) {
               recordStudyProgress({ voiceInc: 1, gradingInc: 1, speakingItem: { key: expectedHanzi, score: state.readScore } });
             } else if (state.readScore > 0) {
