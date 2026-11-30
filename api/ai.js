@@ -229,7 +229,27 @@ function gradePronunciationServer({ hanzi, pinyin, transcriptHeard, alternatives
   const targetChars = chars.length ? chars : Array.from("你好");
   const pyTokens = cleanPinyinTokens(pinyin);
 
-  if (acoustic && acoustic.isSilent) {
+  const candidates = [transcriptHeard, ...(Array.isArray(alternatives) ? alternatives : [])]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+
+  let bestCandidate = String(transcriptHeard || "").trim();
+  let bestCandidateNorm = normalizeSpokenChineseDigits(bestCandidate);
+  let bestAlign = lcsAlignIndices(targetChars, Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch)));
+  for (const cand of candidates) {
+    const candNorm = normalizeSpokenChineseDigits(cand);
+    const spChars = Array.from(candNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
+    const al = lcsAlignIndices(targetChars, spChars);
+    if (al.matchedCount > bestAlign.matchedCount || (al.matchedCount === bestAlign.matchedCount && al.extraCount < bestAlign.extraCount)) {
+      bestCandidate = cand;
+      bestCandidateNorm = candNorm;
+      bestAlign = al;
+    }
+  }
+
+  const spokenHanziChars = Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
+
+  if (acoustic && acoustic.isSilent && !spokenHanziChars.length) {
     return {
       score: 0,
       noSpeech: true,
@@ -252,25 +272,6 @@ function gradePronunciationServer({ hanzi, pinyin, transcriptHeard, alternatives
     };
   }
 
-  const candidates = [transcriptHeard, ...(Array.isArray(alternatives) ? alternatives : [])]
-    .map((s) => String(s || "").trim())
-    .filter(Boolean);
-
-  let bestCandidate = String(transcriptHeard || "").trim();
-  let bestCandidateNorm = normalizeSpokenChineseDigits(bestCandidate);
-  let bestAlign = lcsAlignIndices(targetChars, Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch)));
-  for (const cand of candidates) {
-    const candNorm = normalizeSpokenChineseDigits(cand);
-    const spChars = Array.from(candNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
-    const al = lcsAlignIndices(targetChars, spChars);
-    if (al.matchedCount > bestAlign.matchedCount || (al.matchedCount === bestAlign.matchedCount && al.extraCount < bestAlign.extraCount)) {
-      bestCandidate = cand;
-      bestCandidateNorm = candNorm;
-      bestAlign = al;
-    }
-  }
-
-  const spokenHanziChars = Array.from(bestCandidateNorm).filter((ch) => /\p{Script=Han}/u.test(ch));
   if (!spokenHanziChars.length) {
     if (hasTranscriptField) {
       return {

@@ -533,6 +533,14 @@ html.dark #xhz-guest-migration-card #xhz-btn-dismiss-guest {
   color: #e2e8f0 !important;
   border-color: rgba(45, 212, 191, 0.38) !important;
 }
+main span:has(> span.text-caption) {
+  min-width: 0 !important;
+  flex: 1 1 auto;
+}
+main span.text-caption {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 div:has(> div > div > select[aria-label="Cấp HSK"]) {
   max-width: min(1040px, 100%) !important;
 }
@@ -1437,6 +1445,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           rmsSum: 0,
           frameCount: 0,
           activeSpeechMs: 0,
+          committedTranscript: '',
           finalTranscript: '',
           interimTranscript: '',
           alternatives: [],
@@ -1453,7 +1462,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           session.endedAt = Date.now();
           session.durationMs = Math.max(0, session.endedAt - session.startedAt);
           session.rmsAvg = session.frameCount ? session.rmsSum / session.frameCount : 0;
-          session.isSilent = session.rmsPeak < 0.015 || session.activeSpeechMs < 150 || session.durationMs < 220;
+          session.isSilent = session.rmsPeak < 0.006 || session.activeSpeechMs < 90 || session.durationMs < 180;
           try { window.__xhzLastRecSession = session; } catch (_) {}
           if (resolveFinal) resolveFinal(session);
         };
@@ -1488,13 +1497,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
                 if (rms > session.rmsPeak) session.rmsPeak = rms;
                 session.rmsSum += rms;
                 session.frameCount += 1;
-                if (rms >= 0.015) session.activeSpeechMs += 60;
+                if (rms >= 0.006) session.activeSpeechMs += 60;
               } catch (_) {}
             }, 60);
           }
         } catch (_) {}
 
         let rec = null;
+        let restartCount = 0;
         if (SR) {
           try {
             rec = new SR();
@@ -1526,7 +1536,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
                   interims += top.transcript || '';
                 }
               }
-              if (finals) session.finalTranscript = finals.trim();
+              if (finals || session.committedTranscript) {
+                session.finalTranscript = [session.committedTranscript, finals].filter(Boolean).join('').trim();
+              }
               session.interimTranscript = interims.trim();
               session.alternatives = Array.from(altSet);
               if (confCnt > 0) session.confidence = confSum / confCnt;
@@ -1539,6 +1551,19 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               }
             };
             rec.onend = () => {
+              if (!session._stopping && !session.srError && restartCount < 3) {
+                const partial = [session.finalTranscript, session.interimTranscript].filter(Boolean).join('').trim();
+                if (partial) {
+                  session.committedTranscript = partial;
+                  session.finalTranscript = partial;
+                }
+                session.interimTranscript = '';
+                restartCount += 1;
+                try {
+                  rec.start();
+                  return;
+                } catch (_) {}
+              }
               if (session._stopping) finishFinal();
             };
             rec.start();
@@ -1557,7 +1582,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               if (ctx) { try { ctx.close(); } catch (_) {} ctx = null; }
               if (rec) {
                 try { rec.stop(); } catch (_) {}
-                setTimeout(finishFinal, 280);
+                setTimeout(finishFinal, 680);
               } else {
                 finishFinal();
               }
@@ -2784,7 +2809,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (rms > rmsPeak) rmsPeak = rms;
         rmsSum += rms;
         frames += 1;
-        if (rms >= 0.015) activeFrames += 1;
+        if (rms >= 0.006) activeFrames += 1;
       }
       const durationMs = Math.round((audioBuf.duration || 0) * 1000);
       const activeSpeechMs = Math.round((activeFrames * winSize * 1000) / sr);
@@ -2794,7 +2819,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         rmsAvg,
         rmsPeak,
         activeSpeechMs,
-        isSilent: rmsPeak < 0.015 || activeSpeechMs < 150 || durationMs < 220
+        isSilent: rmsPeak < 0.006 || activeSpeechMs < 90 || durationMs < 180
       };
     } catch (_) {
       return null;
@@ -2896,25 +2921,6 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       return '';
     };
 
-    if (acoustic && acoustic.isSilent) {
-      return {
-        ok: false,
-        errorCode: 'NO_SPEECH',
-        isSilent: true,
-        unverified: false,
-        score: 0,
-        matchedCount: 0,
-        totalCount: targetChars.length,
-        transcriptHeard: '',
-        feedback: 'Không nghe thấy giọng đọc (bản ghi chỉ có khoảng lặng hoặc âm lượng quá nhỏ). Hãy đọc to và gần micro hơn.',
-        tip: 'Kiểm tra micro máy tính/trình duyệt, đọc hết câu rồi mới bấm dừng.',
-        syllables: targetChars.map((ch, idx) => {
-          const info = parsePinyinSyllable(lookupCharPy(ch, idx));
-          return { hanzi: ch, pinyin: info.py, expectedTone: info.tone, status: 'error', issue: 'missing', score: 0, comment: `Chưa nghe thấy âm "${ch}"${info.py ? ` (${info.py})` : ''}.` };
-        })
-      };
-    }
-
     const candidates = [transcriptHeard, ...(Array.isArray(alternatives) ? alternatives : [])]
       .map(s => String(s || '').trim())
       .filter(Boolean);
@@ -2933,6 +2939,26 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     }
 
     const spokenChars = Array.from(bestCandNorm).filter(ch => /[\u4e00-\u9fff]/.test(ch));
+
+    if (acoustic && acoustic.isSilent && !spokenChars.length) {
+      return {
+        ok: false,
+        errorCode: 'NO_SPEECH',
+        isSilent: true,
+        unverified: false,
+        score: 0,
+        matchedCount: 0,
+        totalCount: targetChars.length,
+        transcriptHeard: '',
+        feedback: 'Không nghe thấy giọng đọc (bản ghi chỉ có khoảng lặng hoặc âm lượng quá nhỏ). Hãy đọc to và gần micro hơn.',
+        tip: 'Kiểm tra micro máy tính/trình duyệt, đọc hết câu rồi mới bấm dừng.',
+        syllables: targetChars.map((ch, idx) => {
+          const info = parsePinyinSyllable(lookupCharPy(ch, idx));
+          return { hanzi: ch, pinyin: info.py, expectedTone: info.tone, status: 'error', issue: 'missing', score: 0, comment: `Chưa nghe thấy âm "${ch}"${info.py ? ` (${info.py})` : ''}.` };
+        })
+      };
+    }
+
     if (!spokenChars.length) {
       if (!hasTranscriptField || !srSupported) {
         return {
@@ -2999,7 +3025,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           const spCh = unmatchedSpoken[ui];
           const spInfo = parsePinyinSyllable(charPinyinMap.get(spCh) || '');
           if (!spInfo.base) continue;
-          if (spInfo.base === expInfo.base && spInfo.tone === expInfo.tone) {
+          const isNeutralOrSandhiHomophone =
+            spInfo.base === expInfo.base &&
+            (spInfo.tone === expInfo.tone || expInfo.tone === 5 || (ch === '不' && expInfo.base === 'bu') || (ch === '一' && expInfo.base === 'yi'));
+          if (isNeutralOrSandhiHomophone) {
             matchedNeighbor = { ui, spCh, spInfo };
             neighborKind = 'homophone';
             break;
@@ -3188,7 +3217,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               if (rms > rmsPeak) rmsPeak = rms;
               rmsSum += rms;
               frames += 1;
-              if (rms >= 0.015) activeSpeechMs += 60;
+              if (rms >= 0.006) activeSpeechMs += 60;
             } catch (_) {}
           }, 60);
         }
@@ -3331,7 +3360,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         if (srEnded) return res();
         const t0 = Date.now();
         const poll = setInterval(() => {
-          if (srEnded || Date.now() - t0 >= 400) {
+          if (srEnded || Date.now() - t0 >= 750) {
             clearInterval(poll);
             res();
           }
@@ -3358,7 +3387,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         rmsPeak,
         rmsAvg: frames ? rmsSum / frames : 0,
         activeSpeechMs,
-        isSilent: rmsPeak < 0.015 || activeSpeechMs < 150 || durationMs < 220
+        isSilent: rmsPeak < 0.006 || activeSpeechMs < 90 || durationMs < 180
       };
       if (frames === 0 && audioBase64) {
         const decodedAcoustic = await analyzeAudioBase64(audioBase64, recMime);
@@ -5266,7 +5295,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       await runCheck('w58-sw-offline-503-and-pathname-fallback', async () => {
         const swTxt = await (await fetch('/sw.js')).text();
         return Boolean(
-          swTxt.includes('htq-studio-v58') &&
+          /htq-studio-v(5[89]|[6-9]\d)/.test(swTxt) &&
           swTxt.includes("cached || new Response('', { status: 503 })") &&
           swTxt.includes('caches.match(url.pathname)') &&
           swTxt.includes(".catch(() => new Response('', { status: 503 }))")
@@ -5303,6 +5332,50 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         return Boolean(
           srSrc.includes("lp-card ${sel ? 'is-selected' : ''}") &&
           !srSrc.includes('background:#faf8f4;')
+        );
+      });
+      await runCheck('w59-recognized-speech-overrides-quiet-mic-silence', async () => {
+        const quietSpoken = await (await fetch('/v1/speaking/assess', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expected: { hanzi: '你好', pinyin: 'nǐ hǎo' }, transcriptHeard: '你好', acoustic: { isSilent: true, rmsPeak: 0.004, activeSpeechMs: 60 } })
+        })).json();
+        const trueSilent = await (await fetch('/v1/speaking/assess', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expected: { hanzi: '你好', pinyin: 'nǐ hǎo' }, transcriptHeard: '', acoustic: { isSilent: true, rmsPeak: 0.001, activeSpeechMs: 0 } })
+        })).json();
+        return Boolean(
+          quietSpoken && Number(quietSpoken.score) >= 90 && quietSpoken.noSpeech === false &&
+          trueSilent && trueSilent.score === 0 && trueSilent.noSpeech === true
+        );
+      });
+      await runCheck('w59-neutral-tone-and-sandhi-homophones-full-credit', async () => {
+        const map = await getCharPinyinMap();
+        const gNeutral = gradeChinesePronunciation({ expectedHanzi: '我的书', expectedPinyin: 'wǒ de shū', transcriptHeard: '我得书', charPinyinMap: map });
+        const gLexTone = gradeChinesePronunciation({ expectedHanzi: '妈', expectedPinyin: 'mā', transcriptHeard: '马', charPinyinMap: map });
+        return Boolean(
+          gNeutral && gNeutral.score >= 90 && Array.isArray(gNeutral.syllables) && gNeutral.syllables.every(s => s.status === 'good') &&
+          gLexTone && gLexTone.syllables && gLexTone.syllables[0] && gLexTone.syllables[0].status === 'warning' && gLexTone.syllables[0].issue === 'tone'
+        );
+      });
+      await runCheck('w59-live-mic-monitor-auto-restart-and-flush-window', async () => {
+        const rt = await (await fetch('/xiehanzi-runtime.js')).text();
+        return Boolean(
+          rt.includes('session.committedTranscript = partial;') &&
+          rt.includes('rmsPeak < 0.006') &&
+          rt.includes('setTimeout(finishFinal, 680)') &&
+          rt.includes('Date.now() - t0 >= 750')
+        );
+      });
+      await runCheck('w59-xoa-tai-khoan-caption-wrap-and-panel-placement', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        const acSrc = typeof enhanceAccountPageAuthUI === 'function' ? enhanceAccountPageAuthUI.toString() : '';
+        return Boolean(
+          txt.includes('main span:has(> span.text-caption)') &&
+          acSrc.includes('firstSec.parentNode.insertBefore(panel, firstSec)')
         );
       });
     } finally {
@@ -9936,7 +10009,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const recSess = window.__xhzLastRecSession || window.__xhzActiveRecSession;
         if (recSess && (Date.now() - (recSess.endedAt || recSess.startedAt || 0) < 20000)) {
           if (!recSess.finalized && recSess.finalPromise) {
-            await Promise.race([recSess.finalPromise, new Promise(r => setTimeout(r, 450))]);
+            await Promise.race([recSess.finalPromise, new Promise(r => setTimeout(r, 900))]);
           }
           recognized = (recSess.finalTranscript || recSess.interimTranscript || '').trim();
           alternatives = Array.isArray(recSess.alternatives) ? recSess.alternatives : [];
@@ -19874,7 +19947,9 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               `<button type="button" id="xhz-del-backup-btn" style="padding:9px 15px;border-radius:10px;border:1px solid #0d9488;background:#fff;color:#0f766e;font-weight:700;font-size:13px;cursor:pointer;">📥 Tải bản sao lưu (.json) trước</button>` +
               `<button type="button" id="xhz-clear-local-data-btn" style="padding:9px 15px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-weight:700;font-size:13px;cursor:pointer;">🗑️ Xóa dữ liệu cục bộ trên trình duyệt này</button>` +
               `</div><div id="xhz-del-status" style="margin-top:10px;font-size:13px;font-weight:600;"></div>`;
-            host.appendChild(panel);
+            const firstSec = host.querySelector('section');
+            if (firstSec && firstSec.parentNode) firstSec.parentNode.insertBefore(panel, firstSec);
+            else host.appendChild(panel);
             let armed = false;
             panel.querySelector('#xhz-del-backup-btn').onclick = () => {
               if (window.__xhzExportProgressJson) window.__xhzExportProgressJson(true);
