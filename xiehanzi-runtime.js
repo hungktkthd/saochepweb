@@ -397,6 +397,20 @@ button[data-testid="capy-bubble-hint"] {
     bottom: 128px !important;
   }
 }
+@media (min-width: 769px) {
+  body:has([data-sticky-action="true"].md\\:static) button[data-testid="capy-bubble"][data-side="right"]:not(.capy-companion_dragging__awt_M),
+  body:has([data-sticky-action="true"].md\\:static) button[data-testid="capy-bubble"][data-side="right"][data-peek]:not(.capy-companion_dragging__awt_M),
+  body:has(#xhz-dynamic-page-root) button[data-testid="capy-bubble"][data-side="right"]:not(.capy-companion_dragging__awt_M),
+  body:has(#xhz-dynamic-page-root) button[data-testid="capy-bubble"][data-side="right"][data-peek]:not(.capy-companion_dragging__awt_M) {
+    bottom: 24px !important;
+  }
+}
+@media (min-width: 1024px) {
+  body:has([data-sticky-action="true"].lg\\:hidden) button[data-testid="capy-bubble"][data-side="right"]:not(.capy-companion_dragging__awt_M),
+  body:has([data-sticky-action="true"].lg\\:hidden) button[data-testid="capy-bubble"][data-side="right"][data-peek]:not(.capy-companion_dragging__awt_M) {
+    bottom: 24px !important;
+  }
+}
 @media (min-width: 1180px) and (max-width: 1440px) {
   header[data-site-header="true"] > div {
     padding-left: 10px !important;
@@ -720,6 +734,26 @@ main a[href^="mailto:"] {
 .dark #xhz-dynamic-page-root [style*="color:#b45309"],
 .dark #xhz-dynamic-page-root [style*="color:#c2410c"],
 .dark #xhz-dynamic-page-root [style*="color:#9a3412"] { color: #fcd34d !important; }
+.dark #xhz-dynamic-page-root [style*="background:#e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="background: #e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="background: rgb(231, 229, 228)"],
+.dark #xhz-dynamic-page-root [style*="background:#d3eae7"] { background: rgba(148,163,184,.24) !important; }
+.dark #xhz-dynamic-page-root [style*="background:#1c1917"],
+.dark #xhz-dynamic-page-root [style*="background: rgb(28, 25, 23)"] { background: #334155 !important; border: 1px solid rgba(148,163,184,.36) !important; color: #f8fafc !important; }
+.dark #xhz-dynamic-page-root [style*="color:#dc2626"],
+.dark #xhz-dynamic-page-root [style*="color: rgb(220, 38, 38)"] { color: #f87171 !important; }
+.dark #xhz-dynamic-page-root [style*="color:#db2777"],
+.dark #xhz-dynamic-page-root [style*="color: rgb(219, 39, 119)"] { color: #f472b6 !important; }
+.dark #xhz-dynamic-page-root [style*="color:#7c3aed"],
+.dark #xhz-dynamic-page-root [style*="color: rgb(124, 58, 237)"] { color: #c4b5fd !important; }
+.dark #xhz-dynamic-page-root [style*="color:#16a34a"],
+.dark #xhz-dynamic-page-root [style*="color: rgb(22, 163, 74)"] { color: #4ade80 !important; }
+.dark #xhz-dynamic-page-root [style*="color:#ea580c"]:not(button):not([style*="background:#ea580c"]),
+.dark #xhz-dynamic-page-root [style*="color: rgb(234, 88, 12)"]:not(button):not([style*="background:#ea580c"]) { color: #fb923c !important; }
+.dark #xhz-dynamic-page-root [style*="color:#4f46e5"]:not(button):not([style*="background:#4f46e5"]),
+.dark #xhz-dynamic-page-root [style*="color: rgb(79, 70, 229)"]:not(button):not([style*="background:#4f46e5"]) { color: #a5b4fc !important; }
+.dark .htq-buddy-bubble [style*="color:#4338ca"] { color: #c7d2fe !important; }
+.dark .htq-buddy-bubble [style*="rgba(254,243,199"] { background: rgba(79,70,229,.22) !important; border-color: rgba(129,140,248,.34) !important; }
 .htq-buddy-fab {
   pointer-events: auto; position: relative; width: 40px; height: 40px; padding: 0; border-radius: 999px;
   border: 2px solid #fff; cursor: pointer; background: linear-gradient(135deg, #fde68a, #fbcfe8 55%, #a5f3fc);
@@ -5071,6 +5105,45 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           txt.includes('right: 142px !important;')
         );
       });
+      await runCheck('w55-capy-bottom-override-on-hidden-sticky-and-dynamic', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('body:has([data-sticky-action="true"].lg\\:hidden)') &&
+          txt.includes('body:has([data-sticky-action="true"].md\\:static)') &&
+          txt.includes('body:has(#xhz-dynamic-page-root) button[data-testid="capy-bubble"]')
+        );
+      });
+      await runCheck('w55-dark-mode-progress-tracks-and-wcag-contrast', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        const tmSrc = typeof renderTodayMissionPage === 'function' ? renderTodayMissionPage.toString() : '';
+        return Boolean(
+          txt.includes('[style*="background:#e7e5e4"]') &&
+          txt.includes('[style*="background:#1c1917"]') &&
+          txt.includes('[style*="color:#dc2626"]') &&
+          txt.includes('[style*="color:#db2777"]') &&
+          txt.includes('[style*="color:#7c3aed"]') &&
+          txt.includes('[style*="color:#4f46e5"]') &&
+          txt.includes('.dark .htq-buddy-bubble') &&
+          tmSrc.includes('white-space:nowrap;flex-shrink:0;')
+        );
+      });
+      await runCheck('w55-clean-internal-nav-links-no-308-and-eager-buddy', () => {
+        const navSrc = typeof buildMobileBottomNav === 'function' ? buildMobileBottomNav.toString() : '';
+        const sbSrc = typeof buildStudioSidebar === 'function' ? buildStudioSidebar.toString() : '';
+        const bdSrc = typeof buildCuteBuddyDock === 'function' ? buildCuteBuddyDock.toString() : '';
+        return Boolean(
+          !navSrc.includes("'/hoc/'") &&
+          !navSrc.includes("'/tra-chu/'") &&
+          !navSrc.includes("'/tai-khoan/'") &&
+          !sbSrc.includes("'/hoc/'") &&
+          !sbSrc.includes('href="/tai-khoan/"') &&
+          bdSrc.includes('loading="eager"')
+        );
+      });
     } finally {
       window.__xhzDiagRunning = false;
       diagKeys.forEach(k => {
@@ -6845,7 +6918,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           kind: 'review',
           titleVi: `Bạn có ${sum.dueTotal} thẻ đến hạn ôn SRS`,
           bodyVi: 'Ôn 3–5 phút để giữ trí nhớ dài hạn không bị đứt quãng.',
-          href: '/on-tap/',
+          href: '/on-tap',
           createdAt: new Date().toISOString()
         });
       }
@@ -6855,7 +6928,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           kind: 'mistake',
           titleVi: `${sum.mistakesCount} lỗi sai đang chờ khắc phục`,
           bodyVi: 'Luyện nhanh sổ lỗi giúp tránh mất điểm oan khi làm đề HSK.',
-          href: '/on-tap/',
+          href: '/on-tap',
           createdAt: new Date().toISOString()
         });
       }
@@ -6867,7 +6940,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             kind: 'goal',
             titleVi: `Còn ${diffDays} ngày tới kỳ thi HSK ${prog.examPlan.targetLevel || 1}`,
             bodyVi: `Mục tiêu mỗi ngày ${prog.examPlan.dailyMinutes || 15} phút để về đích đúng hẹn.`,
-            href: '/kiem-tra-hsk/',
+            href: '/kiem-tra-hsk',
             createdAt: new Date().toISOString()
           });
         }
@@ -15293,7 +15366,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
                 <div>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
                     <span style="font-size:11px;font-weight:800;color:#0d9488;">${escapeHtml(m.badge)}</span>
-                    <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:${m.done ? '#dcfce7' : '#fff'};color:${m.done ? '#15803d' : '#57534e'};border:1px solid ${m.done ? '#86efac' : '#d6d3d1'};">${m.done ? '✓ Đã hoàn thành' : 'Chưa làm'}</span>
+                    <span style="font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0;background:${m.done ? '#dcfce7' : '#fff'};color:${m.done ? '#15803d' : '#57534e'};border:1px solid ${m.done ? '#86efac' : '#d6d3d1'};">${m.done ? '✓ Đã hoàn thành' : 'Chưa làm'}</span>
                   </div>
                   <div style="font-size:16px;font-weight:800;color:#1c1917;line-height:1.35;">${escapeHtml(m.title)}</div>
                   <p style="font-size:13px;color:#57534e;margin:6px 0 0 0;line-height:1.45;">${escapeHtml(m.desc)}</p>
@@ -20572,38 +20645,38 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         label: 'Bàn làm việc',
         items: [
           ['🏠', 'Trang chủ Studio', '/'],
-          ['🗺️', 'Lộ trình HSK 3.0', '/hoc/'],
+          ['🗺️', 'Lộ trình HSK 3.0', '/hoc'],
           ['🎯', 'Nhiệm vụ hôm nay', '/hoc/hom-nay'],
-          ['🔁', 'Ôn tập thông minh', '/on-tap/'],
+          ['🔁', 'Ôn tập thông minh', '/on-tap'],
           ['📜', 'Báo cáo tuần', '/hoc/bao-cao']
         ]
       },
       {
         label: 'Từ điển & Tra cứu',
         items: [
-          ['🔍', 'Từ điển Chữ Hán', '/tra-chu/'],
-          ['🌐', 'Dịch Trung - Việt AI', '/dich-tieng-trung/'],
-          ['📚', 'Kho từ vựng HSK', '/thu-vien-new-hsk/']
+          ['🔍', 'Từ điển Chữ Hán', '/tra-chu'],
+          ['🌐', 'Dịch Trung - Việt AI', '/dich-tieng-trung'],
+          ['📚', 'Kho từ vựng HSK', '/thu-vien-new-hsk']
         ]
       },
       {
         label: 'Luyện 4 kỹ năng AI',
         items: [
-          ['🎧', 'Luyện nghe phản xạ', '/luyen-nghe/'],
-          ['🎙️', 'Luyện nói AI', '/luyen-noi/'],
-          ['⌨️', 'Luyện gõ Pinyin', '/luyen-go/'],
-          ['✍️', 'Chép chính tả Video', '/luyen-chep-chinh-ta/']
+          ['🎧', 'Luyện nghe phản xạ', '/luyen-nghe'],
+          ['🎙️', 'Luyện nói AI', '/luyen-noi'],
+          ['⌨️', 'Luyện gõ Pinyin', '/luyen-go'],
+          ['✍️', 'Chép chính tả Video', '/luyen-chep-chinh-ta']
         ]
       },
       {
         label: 'Phòng thi & Công cụ',
         items: [
-          ['📝', 'Thi thử HSK', '/kiem-tra-hsk/'],
-          ['📋', 'Đề kiểm tra', '/de-kiem-tra/'],
-          ['⚖️', 'Kiểm tra Ngữ pháp', '/kiem-tra-ngu-phap/'],
-          ['🖨️', 'Tạo vở tập viết PDF', '/tao-vo-tap-viet/'],
-          ['🎮', 'Trò chơi Chữ Hán', '/tro-choi/'],
-          ['🏮', 'Trường Thầy Đồ', '/thay-do/']
+          ['📝', 'Thi thử HSK', '/kiem-tra-hsk'],
+          ['📋', 'Đề kiểm tra', '/de-kiem-tra'],
+          ['⚖️', 'Kiểm tra Ngữ pháp', '/kiem-tra-ngu-phap'],
+          ['🖨️', 'Tạo vở tập viết PDF', '/tao-vo-tap-viet'],
+          ['🎮', 'Trò chơi Chữ Hán', '/tro-choi'],
+          ['🏮', 'Trường Thầy Đồ', '/thay-do']
         ]
       }
     ];
@@ -20635,7 +20708,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       navHtml +
       '<div class="htq-sb-footer">' +
         '<button type="button" id="htq-sb-theme-btn" class="htq-sb-btn"><span>' + (isDark ? '🌙 Giao diện Tối' : '☀️ Giao diện Sáng') + '</span><span>Đổi</span></button>' +
-        '<a href="/tai-khoan/" class="htq-sb-link" style="margin-bottom:0"><span>👤</span><span>Tài khoản &amp; Đồng bộ</span></a>' +
+        '<a href="/tai-khoan" class="htq-sb-link" style="margin-bottom:0"><span>👤</span><span>Tài khoản &amp; Đồng bộ</span></a>' +
       '</div>';
 
     const cmdkBtn = document.getElementById('htq-sb-cmdk-btn');
@@ -20674,7 +20747,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       dueNowCount = cards.filter(c => c && !c.deletedAt && (!c.dueAt || Date.parse(c.dueAt) <= Date.now())).length;
     } catch (_e) {}
     const curLessonId = (summary.prog && summary.prog.currentLessonId) || localStorage.getItem('httq_current_lesson_id') || '';
-    const ctaHref = curLessonId ? `/hoc/bai/${encodeURIComponent(curLessonId)}` : '/hoc/';
+    const ctaHref = curLessonId ? `/hoc/bai/${encodeURIComponent(curLessonId)}` : '/hoc';
     const ctaLabel = curLessonId ? `▶ Tiếp tục: ${escapeHtml(curLessonId)}` : '▶ Vào bài học hôm nay';
 
     const compId = localStorage.getItem('httq_companion_id') || 'capy';
@@ -20686,20 +20759,20 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     let curDailyIdx = dayIndex;
 
     const skills = [
-      ['listening', 'Luyện Nghe Phản Xạ', 'Bài nghe hội thoại & đề thi HSK theo tốc độ tự chọn.', '/luyen-nghe/'],
-      ['speaking_practice', 'Luyện Nói AI Thanh Điệu', 'Chấm điểm phát âm từng âm tiết và thanh 1-4.', '/luyen-noi/'],
-      ['type', 'Luyện Gõ Pinyin', 'Rèn phản xạ bàn phím chữ Hán nhanh và chuẩn xác.', '/luyen-go/'],
-      ['dictation', 'Chép Chính Tả Video', 'Nghe câu thật từ video và gõ lại toàn bộ chữ Hán.', '/luyen-chep-chinh-ta/'],
-      ['test', 'Phòng Thi HSK 1–6 & 3.0', 'Kho đề chính thức và đề luyện tự chấm điểm tức thì.', '/kiem-tra-hsk/'],
-      ['grammar_test', 'Kiểm Tra Ngữ Pháp', 'Hơn 480 điểm ngữ pháp từ HSK 1 đến HSK 3.0.', '/kiem-tra-ngu-phap/']
+      ['listening', 'Luyện Nghe Phản Xạ', 'Bài nghe hội thoại & đề thi HSK theo tốc độ tự chọn.', '/luyen-nghe'],
+      ['speaking_practice', 'Luyện Nói AI Thanh Điệu', 'Chấm điểm phát âm từng âm tiết và thanh 1-4.', '/luyen-noi'],
+      ['type', 'Luyện Gõ Pinyin', 'Rèn phản xạ bàn phím chữ Hán nhanh và chuẩn xác.', '/luyen-go'],
+      ['dictation', 'Chép Chính Tả Video', 'Nghe câu thật từ video và gõ lại toàn bộ chữ Hán.', '/luyen-chep-chinh-ta'],
+      ['test', 'Phòng Thi HSK 1–6 & 3.0', 'Kho đề chính thức và đề luyện tự chấm điểm tức thì.', '/kiem-tra-hsk'],
+      ['grammar_test', 'Kiểm Tra Ngữ Pháp', 'Hơn 480 điểm ngữ pháp từ HSK 1 đến HSK 3.0.', '/kiem-tra-ngu-phap']
     ];
     const curriculums = [
-      ['HSK 3.0 Mới', '/thu-vien-new-hsk/'],
-      ['HSK 2.0', '/thu-vien-hsk/'],
-      ['Giáo trình Boya', '/thu-vien-boya/'],
-      ['Giáo trình Hán Ngữ', '/thu-vien-hanyu-jiaocheng/'],
-      ['YCT Thiếu nhi', '/thu-vien-yct/'],
-      ['Tất cả lộ trình →', '/lo-trinh/']
+      ['HSK 3.0 Mới', '/thu-vien-new-hsk'],
+      ['HSK 2.0', '/thu-vien-hsk'],
+      ['Giáo trình Boya', '/thu-vien-boya'],
+      ['Giáo trình Hán Ngữ', '/thu-vien-hanyu-jiaocheng'],
+      ['YCT Thiếu nhi', '/thu-vien-yct'],
+      ['Tất cả lộ trình →', '/lo-trinh']
     ];
 
     const sec = document.createElement('section');
@@ -20767,10 +20840,10 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
               '</div>'
             : '') +
           '<div class="htq-quick-grid">' +
-            '<a href="/tro-choi/ghep-chu/" class="htq-quick-item"><span>🧩</span><span>Ghép Chữ Hán</span></a>' +
-            '<a href="/tro-choi/tim-chu-trong-chu/" class="htq-quick-item"><span>🔎</span><span>Tìm Chữ Trong Chữ</span></a>' +
-            '<a href="/tao-vo-tap-viet/" class="htq-quick-item"><span>🖨️</span><span>Vở Tập Viết PDF</span></a>' +
-            '<a href="/flashcard-pdf/" class="htq-quick-item"><span>📇</span><span>Flashcard PDF</span></a>' +
+            '<a href="/tro-choi/ghep-chu" class="htq-quick-item"><span>🧩</span><span>Ghép Chữ Hán</span></a>' +
+            '<a href="/tro-choi/tim-chu-trong-chu" class="htq-quick-item"><span>🔎</span><span>Tìm Chữ Trong Chữ</span></a>' +
+            '<a href="/tao-vo-tap-viet" class="htq-quick-item"><span>🖨️</span><span>Vở Tập Viết PDF</span></a>' +
+            '<a href="/flashcard-pdf" class="htq-quick-item"><span>📇</span><span>Flashcard PDF</span></a>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -20789,11 +20862,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         '</div>' +
         '<div class="htq-cute-gallery-grid">' +
           [
-            ['/images/studio/cute-capy-study.jpg', '🦫 Capy Học HSK 3.0', '/hoc/'],
-            ['/images/studio/cute-panda-dict.jpg', '🐼 Gấu Trúc Tra Chữ', '/tra-chu/'],
-            ['/images/studio/cute-music-buddy.jpg', '🎧 Capy Nghe · Nói AI', '/luyen-nghe/'],
-            ['/images/studio/cute-bunny-writing.jpg', '🐰 Bé Thỏ Tập Viết', '/tao-vo-tap-viet/'],
-            ['/images/studio/cute-lantern-party.jpg', '🏮 Lễ Hội & Sticker', '/tai-khoan/']
+            ['/images/studio/cute-capy-study.jpg', '🦫 Capy Học HSK 3.0', '/hoc'],
+            ['/images/studio/cute-panda-dict.jpg', '🐼 Gấu Trúc Tra Chữ', '/tra-chu'],
+            ['/images/studio/cute-music-buddy.jpg', '🎧 Capy Nghe · Nói AI', '/luyen-nghe'],
+            ['/images/studio/cute-bunny-writing.jpg', '🐰 Bé Thỏ Tập Viết', '/tao-vo-tap-viet'],
+            ['/images/studio/cute-lantern-party.jpg', '🏮 Lễ Hội & Sticker', '/tai-khoan']
           ].map(([imgSrc, label, href]) =>
             '<a href="' + href + '" class="htq-story-card">' +
               '<div class="htq-story-card-img-wrap"><img src="' + imgSrc + '" alt="' + escapeHtml(label) + '" loading="lazy" decoding="async" /></div>' +
@@ -21300,8 +21373,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           '<div class="htq-shimmer-bar" style="height:100%;width:' + Math.max(4, pct) + '%;background:linear-gradient(90deg,#4f46e5,#0d9488);border-radius:999px;transition:width .5s ease;"></div>' +
         '</div>' +
         '<div style="display:flex;flex-wrap:wrap;gap:7px;">' +
-          '<a href="/luyen-noi/" class="htq-stage-chip-btn">🎙️ Luyện nói theo bài</a>' +
-          '<a href="/luyen-go/" class="htq-stage-chip-btn">⌨️ Gõ từ đã học</a>' +
+          '<a href="/luyen-noi" class="htq-stage-chip-btn">🎙️ Luyện nói theo bài</a>' +
+          '<a href="/luyen-go" class="htq-stage-chip-btn">⌨️ Gõ từ đã học</a>' +
           '<a href="/tao-vo-tap-viet' + (learnedSample ? '?text=' + encodeURIComponent(learnedSample) : '') + '" class="htq-stage-chip-btn is-active">🖨️ In vở tập viết từ đã học</a>' +
         '</div>';
       return;
@@ -21698,15 +21771,15 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     if (existing) existing.remove();
 
     const chips = [
-      ['Từ điển', '/tra-chu/'],
-      ['Lộ trình', '/lo-trinh/'],
-      ['Nghe', '/luyen-nghe/'],
-      ['Nói AI', '/luyen-noi/'],
-      ['Gõ Pinyin', '/luyen-go/'],
-      ['Thi HSK', '/kiem-tra-hsk/'],
-      ['Ngữ pháp', '/kiem-tra-ngu-phap/'],
-      ['Trò chơi', '/tro-choi/'],
-      ['Thầy Đồ', '/thay-do/']
+      ['Từ điển', '/tra-chu'],
+      ['Lộ trình', '/lo-trinh'],
+      ['Nghe', '/luyen-nghe'],
+      ['Nói AI', '/luyen-noi'],
+      ['Gõ Pinyin', '/luyen-go'],
+      ['Thi HSK', '/kiem-tra-hsk'],
+      ['Ngữ pháp', '/kiem-tra-ngu-phap'],
+      ['Trò chơi', '/tro-choi'],
+      ['Thầy Đồ', '/thay-do']
     ];
     const ribbon = document.createElement('div');
     ribbon.id = 'htq-subpage-ribbon';
@@ -21738,11 +21811,11 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     if (nav.getAttribute('data-htq-path') === norm) return;
     nav.setAttribute('data-htq-path', norm);
     const tabs = [
-      ['📖', 'Học', '/hoc/'],
-      ['🔁', 'Ôn tập', '/on-tap/'],
-      ['🔍', 'Tra chữ', '/tra-chu/'],
-      ['📝', 'Thi thử', '/kiem-tra-hsk/'],
-      ['👤', 'Tài khoản', '/tai-khoan/']
+      ['📖', 'Học', '/hoc'],
+      ['🔁', 'Ôn tập', '/on-tap'],
+      ['🔍', 'Tra chữ', '/tra-chu'],
+      ['📝', 'Thi thử', '/kiem-tra-hsk'],
+      ['👤', 'Tài khoản', '/tai-khoan']
     ];
     nav.innerHTML = tabs.map(([ico, lbl, href]) => {
       const hn = href.replace(/\/+$/, '');
@@ -21815,7 +21888,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             '</div>'
           : '') +
         '<button type="button" id="htq-buddy-fab" class="htq-buddy-fab htq-float" title="Chạm vào ' + escapeHtml(curComp.name) + ' để nhận lời chúc tiếng Trung ✨">' +
-          '<img src="/images/companion/' + encodeURIComponent(curComp.id) + '/splash/hero.webp" alt="' + escapeHtml(curComp.name) + '" loading="lazy" decoding="async" />' +
+          '<img src="/images/companion/' + encodeURIComponent(curComp.id) + '/splash/hero.webp" alt="' + escapeHtml(curComp.name) + '" loading="eager" decoding="async" />' +
           '<span class="htq-buddy-dot" aria-hidden="true">✨</span>' +
         '</button>';
 
@@ -21939,34 +22012,34 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
   // Global Command Palette (Ctrl+K / Cmd+K) for instant Hanzi/Vocab/Tool search
   const HTQ_QUICK_ROUTES = [
-    { icon: '📖', title: 'Lộ trình học HSK 3.0', desc: 'Tiếp tục bài học hôm nay', href: '/hoc/', keys: 'hoc lo trinh hsk' },
+    { icon: '📖', title: 'Lộ trình học HSK 3.0', desc: 'Tiếp tục bài học hôm nay', href: '/hoc', keys: 'hoc lo trinh hsk' },
     { icon: '🎯', title: 'Nhiệm vụ học tập hôm nay', desc: 'Checklist 4 bước & 6 từ vựng trọng tâm trong ngày', href: '/hoc/hom-nay', keys: 'hom nay nhiem vu today mission' },
     { icon: '🧭', title: 'Kiểm tra trình độ đầu vào HSK', desc: 'Đánh giá 12 câu phân tầng & gợi ý lộ trình HSK 1–4', href: '/bat-dau/kiem-tra', keys: 'kiem tra trinh do placement test xep lop' },
-    { icon: '🔁', title: 'Trung tâm Ôn tập SRS', desc: 'Ôn bài đến hạn, sổ lỗi & từ đã học', href: '/on-tap/', keys: 'on tap srs the nho loi sai' },
+    { icon: '🔁', title: 'Trung tâm Ôn tập SRS', desc: 'Ôn bài đến hạn, sổ lỗi & từ đã học', href: '/on-tap', keys: 'on tap srs the nho loi sai' },
     { icon: '📒', title: 'Bộ sưu tập Sổ tay từ vựng', desc: 'Quản lý từ đã lưu & 3 bộ từ vựng chuyên đề HSK', href: '/so-tay/da-luu', keys: 'so tay bo suu tap da luu notebook' },
     { icon: '📚', title: 'Từ vựng đã học & Xuất CSV', desc: 'Lọc từ đã thuộc và xuất Anki/Excel', href: '/on-tap/da-hoc', keys: 'tu da hoc csv anki' },
-    { icon: '🔍', title: 'Từ điển Chữ Hán & Bộ thủ', desc: 'Tra hơn 9.900 chữ Hán theo HSK/Bộ thủ', href: '/tra-chu/', keys: 'tu dien tra chu bo thu' },
+    { icon: '🔍', title: 'Từ điển Chữ Hán & Bộ thủ', desc: 'Tra hơn 9.900 chữ Hán theo HSK/Bộ thủ', href: '/tra-chu', keys: 'tu dien tra chu bo thu' },
     { icon: '🧱', title: '214 Bộ thủ chữ Hán & Chiết tự', desc: 'Khám phá toàn bộ bộ thủ theo tần suất & chữ mẫu', href: '/bo-thu', keys: '214 bo thu radical chiet tu' },
-    { icon: '🌐', title: 'Dịch Trung - Việt AI', desc: 'Dịch câu kèm phân tích từ ghép & Hán Việt', href: '/dich-tieng-trung/', keys: 'dich translate ai' },
-    { icon: '🎧', title: 'Luyện nghe phản xạ', desc: 'Luyện nghe theo giáo trình HSK', href: '/luyen-nghe/', keys: 'luyen nghe listening' },
-    { icon: '🎙️', title: 'Luyện nói AI Thanh điệu', desc: 'Thu âm zh-CN và chấm phát âm', href: '/luyen-noi/', keys: 'luyen noi speaking mic' },
+    { icon: '🌐', title: 'Dịch Trung - Việt AI', desc: 'Dịch câu kèm phân tích từ ghép & Hán Việt', href: '/dich-tieng-trung', keys: 'dich translate ai' },
+    { icon: '🎧', title: 'Luyện nghe phản xạ', desc: 'Luyện nghe theo giáo trình HSK', href: '/luyen-nghe', keys: 'luyen nghe listening' },
+    { icon: '🎙️', title: 'Luyện nói AI Thanh điệu', desc: 'Thu âm zh-CN và chấm phát âm', href: '/luyen-noi', keys: 'luyen noi speaking mic' },
     { icon: '🗣️', title: 'Phòng thu Nhại âm AI (Shadowing)', desc: 'Luyện đọc đuổi theo tốc độ 0.65×–1.0×', href: '/luyen-noi/shadowing', keys: 'shadowing nhai am luyen noi' },
-    { icon: '⌨️', title: 'Luyện gõ Pinyin & Hán tự', desc: 'Rèn gõ nhanh theo cấp HSK 1–6', href: '/luyen-go/', keys: 'luyen go pinyin typing' },
-    { icon: '✍️', title: 'Nghe chép chính tả Video', desc: '91 video thực tế có phân đoạn chuẩn', href: '/luyen-chep-chinh-ta/', keys: 'chep chinh ta dictation video' },
-    { icon: '📝', title: 'Phòng thi thử HSK & YCT', desc: '66 bộ đề HSK 1–6, HSK 3.0 & YCT 1–4', href: '/kiem-tra-hsk/', keys: 'thi thu de kiem tra hsk yct' },
+    { icon: '⌨️', title: 'Luyện gõ Pinyin & Hán tự', desc: 'Rèn gõ nhanh theo cấp HSK 1–6', href: '/luyen-go', keys: 'luyen go pinyin typing' },
+    { icon: '✍️', title: 'Nghe chép chính tả Video', desc: '91 video thực tế có phân đoạn chuẩn', href: '/luyen-chep-chinh-ta', keys: 'chep chinh ta dictation video' },
+    { icon: '📝', title: 'Phòng thi thử HSK & YCT', desc: '66 bộ đề HSK 1–6, HSK 3.0 & YCT 1–4', href: '/kiem-tra-hsk', keys: 'thi thu de kiem tra hsk yct' },
     { icon: '🧒', title: 'Phòng thi thử YCT (Cấp 1–4)', desc: 'Đề thi tiếng Trung thiếu nhi YCT có chấm điểm', href: '/kiem-tra-yct', keys: 'yct thi thu thieu nhi' },
     { icon: '🎤', title: 'Thi thử Khẩu ngữ HSK / HSKK', desc: 'Đề thi nói HSK 1–6 có chấm điểm phát âm AI', href: '/kiem-tra-hsk/hsk1/noi', keys: 'hskk khau ngu thi noi speaking test' },
-    { icon: '⚖️', title: 'Kiểm tra Ngữ pháp', desc: 'Ôn luyện 480+ điểm ngữ pháp HSK', href: '/kiem-tra-ngu-phap/', keys: 'ngu phap grammar quiz' },
+    { icon: '⚖️', title: 'Kiểm tra Ngữ pháp', desc: 'Ôn luyện 480+ điểm ngữ pháp HSK', href: '/kiem-tra-ngu-phap', keys: 'ngu phap grammar quiz' },
     { icon: '📐', title: 'Sổ tay Ngữ pháp đã học', desc: 'Lọc cấu trúc đã nắm vững & luyện tập', href: '/ngu-phap/da-hoc', keys: 'ngu phap da hoc grammar studied' },
-    { icon: '🖨️', title: 'Tạo vở tập viết PDF', desc: 'Tạo tờ luyện viết chữ Hán in PDF', href: '/tao-vo-tap-viet/', keys: 'tap viet pdf worksheet' },
+    { icon: '🖨️', title: 'Tạo vở tập viết PDF', desc: 'Tạo tờ luyện viết chữ Hán in PDF', href: '/tao-vo-tap-viet', keys: 'tap viet pdf worksheet' },
     { icon: '📑', title: 'Kho Mẫu Vở Tập Viết PDF', desc: '9 bộ mẫu Nét cơ bản, 20 Bộ thủ, HSK 1–3 & YCT in ngay', href: '/tao-vo-tap-viet/mau', keys: 'mau vo tap viet templates worksheet pdf' },
     { icon: '🧸', title: 'Góc Bé Học Tiếng Trung YCT', desc: 'Thẻ tranh Động vật, Trái cây, Gia đình & Màu sắc cho bé', href: '/be-hoc', keys: 'be hoc thieu nhi yct kids tre em' },
-    { icon: '🎮', title: 'Trò chơi Chữ Hán', desc: '6 mini-game ghép chữ, thành ngữ, pháo hoa', href: '/tro-choi/', keys: 'tro choi game ghep chu chengyu' },
-    { icon: '🏮', title: 'Trường Thầy Đồ', desc: 'Bảng vàng và lớp học tương tác', href: '/thay-do/', keys: 'thay do bang vang' },
+    { icon: '🎮', title: 'Trò chơi Chữ Hán', desc: '6 mini-game ghép chữ, thành ngữ, pháo hoa', href: '/tro-choi', keys: 'tro choi game ghep chu chengyu' },
+    { icon: '🏮', title: 'Trường Thầy Đồ', desc: 'Bảng vàng và lớp học tương tác', href: '/thay-do', keys: 'thay do bang vang' },
     { icon: '⚡', title: 'Đấu trường Thử thách Thầy Đồ 60s', desc: 'Khảo thí tốc độ Chữ Hán & Thành ngữ 60 giây', href: '/thay-do/thach/hsk1', keys: 'thu thach thay do 60s challenge' },
     { icon: '📜', title: 'Phiếu Báo cáo Học tập Tuần & Phụ huynh', desc: 'Tổng kết 5 kỹ năng HSK, biểu đồ 7 ngày & in PDF', href: '/hoc/bao-cao', keys: 'bao cao tuan phu huynh report pdf' },
     { icon: '📲', title: 'Cài đặt Ứng dụng Web (PWA) · Miễn phí 100%', desc: 'Học ngoại tuyến trên điện thoại/máy tính, không giới hạn tính năng', href: '/tai-app', keys: 'tai app pwa cai dat mien phi cac goi' },
-    { icon: '👤', title: 'Tài khoản, Đồng bộ & Sao lưu', desc: 'Google OAuth, Supabase & Xuất/Nhập JSON', href: '/tai-khoan/', keys: 'tai khoan google dong bo sao luu backup' }
+    { icon: '👤', title: 'Tài khoản, Đồng bộ & Sao lưu', desc: 'Google OAuth, Supabase & Xuất/Nhập JSON', href: '/tai-khoan', keys: 'tai khoan google dong bo sao luu backup' }
   ];
 
   let htqCmdkPollTimer = null;
