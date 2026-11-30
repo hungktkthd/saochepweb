@@ -792,6 +792,69 @@ module.exports = async function handler(req, res) {
         });
       }
 
+      // B2. Kho tri thức gia sư tiếng Trung cho câu hỏi lý thuyết (thanh điệu, ngữ pháp, HSK, cách nhớ)
+      const isDirectTranslateAsk = /(dịch\b|tiếng trung là gì|nói thế nào bằng tiếng trung|tiếng trung gọi là gì|nói sao bằng tiếng trung)/i.test(lower);
+      if (!isDirectTranslateAsk) {
+        if (/(thanh\s*[1234]|thanh điệu|biến điệu|thanh nhẹ|4 thanh|bốn thanh|cách đọc thanh|phát âm)/i.test(lower)) {
+          return res.status(200).json({
+            ok: true,
+            reply:
+              `Mẹo nắm chắc **4 thanh điệu & biến điệu thanh 3** trong tiếng Trung:\n\n` +
+              `1. **Thanh 1 (ā · ngang cao):** Đọc cao, đều, không lên xuống (như hát nốt cao: *mā*).\n` +
+              `2. **Thanh 2 (á · đi lên):** Hỏi dứt khoát từ trung lên cao (tương tự dấu sắc nhẹ: *má*).\n` +
+              `3. **Thanh 3 (ǎ · xuống rồi lên):** Khi đứng một mình hạ trầm rồi nhích lên (*mǎ*), còn khi ghép trước âm khác **chỉ đọc nửa thanh 3 (hạ giọng trầm, không bật lên)**.\n` +
+              `4. **Thanh 4 (à · rơi nhanh):** Hạ mạnh và dứt khoát từ cao xuống thấp (*mà*).\n\n` +
+              `📌 **Quy tắc biến điệu quan trọng:**\n` +
+              `• Hai thanh 3 đứng cạnh nhau → âm đầu đọc thành thanh 2 (vd: **你好** *nǐ hǎo* đọc thành ***ní hǎo***).\n` +
+              `• **不 (bù)** đứng trước thanh 4 đổi thành ***bú*** (vd: 不是 *bú shì*); **一 (yī)** trước thanh 4 đọc ***yí***, trước thanh 1/2/3 đọc ***yì***.\n\n` +
+              `👉 Bạn có thể luyện nghe-nói trực tiếp ở **Phòng Shadowing (/luyen-noi/shadowing)** hoặc **Thi Khẩu ngữ (/kiem-tra-hsk/hsk1/noi)** nhé!`
+          });
+        }
+        if ((msg.includes("不客气") && msg.includes("没关系")) || (lower.includes("phân biệt") && /(不客气|没关系|bù kèqi|méi guānxi)/.test(lower))) {
+          return res.status(200).json({
+            ok: true,
+            reply:
+              `Cách phân biệt **不客气 (bú kèqi)** và **没关系 (méi guānxi)** rất dễ nhớ theo tình huống:\n\n` +
+              `• **不客气 (bú kèqi) — "Đừng khách sáo":** Dùng để đáp lại lời **cảm ơn** (**谢谢** *xièxie*).\n` +
+              `  *Ví dụ:* A: 谢谢你！→ B: 不客气！\n` +
+              `• **没关系 (méi guānxi) — "Không sao đâu":** Dùng để đáp lại lời **xin lỗi** (**对不起** *duìbuqǐ*) hoặc an ủi khi có sự cố nhỏ.\n` +
+              `  *Ví dụ:* A: 对不起，我迟到了。→ B: 没关系！`
+          });
+        }
+        if (lower.includes("phân biệt") && /(不\s|没|的|得|地|了|把|被)/.test(msg)) {
+          return res.status(200).json({
+            ok: true,
+            reply:
+              `Tóm tắt nhanh các cặp ngữ pháp hay nhầm trong HSK:\n\n` +
+              `• **不 vs 没/没有:** **不** phủ định hiện tại, tương lai, thói quen hoặc tính từ (*不吃, 不好*); **没/没有** phủ định hành động ở quá khứ hoặc sở hữu (*没去, 没有钱*).\n` +
+              `• **的 / 地 / 得:** **的** đứng trước danh từ (*我的书*); **地** đứng trước động từ (*认真地学*); **得** đứng sau động từ nối bổ ngữ mức độ (*说得很好*).\n` +
+              `• **了 (le):** Đứng sau động từ chỉ hành động đã hoàn thành (*买了一本书*); đứng cuối câu chỉ trạng thái mới xuất hiện (*下雨了* - trời mưa rồi).\n` +
+              `• **把 vs 被:** Câu chữ **把** nhấn mạnh xử lý làm tân ngữ đổi trạng thái/vị trí; câu chữ **被** diễn tả nghĩa bị động ("bị / được").\n\n` +
+              `👉 Xem ví dụ chi tiết và làm bài tập tại **Kiểm tra Ngữ pháp (/kiem-tra-ngu-phap)** nhé!`
+          });
+        }
+        if (/(hsk\s*3\.0|mấy cấp|lộ trình|thi hsk|yct|xếp lớp)/i.test(lower)) {
+          return res.status(200).json({
+            ok: true,
+            reply:
+              `Về **lộ trình học & kỳ thi chuẩn trên Hán Ngữ Studio**:\n\n` +
+              `• **HSK 3.0 (chuẩn mới):** Gồm **9 cấp** chia thành Sơ cấp (Cấp 1–3), Trung cấp (Cấp 4–6) và Cao cấp (Cấp 7–9).\n` +
+              `• **HSK 2.0 (6 cấp), YCT (thiếu nhi cấp 1–6) & Boya:** Đầy đủ bài giảng, từ vựng và đề luyện.\n\n` +
+              `👉 Nếu bạn mới học hoặc muốn biết mình hợp cấp nào, hãy làm bài test 12 câu tại **Kiểm tra trình độ (/bat-dau/kiem-tra)** rồi vào **Phòng thi thử (/kiem-tra-hsk)** nhé!`
+          });
+        }
+        if (/(nhớ chữ|bộ thủ|tập viết|nhớ lâu|spaced repetition|srs)/i.test(lower)) {
+          return res.status(200).json({
+            ok: true,
+            reply:
+              `3 bước ghi nhớ chữ Hán lâu gấp đôi bằng **Chiết tự + SRS**:\n\n` +
+              `1. **Hiểu bộ thủ gốc:** Gộp nét thành câu chuyện ý-âm (vd: 好 = 女 phụ nữ + 子 con → tốt lành) tại **214 Bộ thủ (/bo-thu)**.\n` +
+              `2. **Viết đúng thứ tự nét:** Luyện trên ô Mễ Tự Cách tại **Tạo vở tập viết PDF (/tao-vo-tap-viet)**.\n` +
+              `3. **Ôn ngắt quãng SRS đúng lúc sắp quên:** Chỉ 5 phút mỗi ngày tại **Ôn tập thông minh (/on-tap)**.\n`
+          });
+        }
+      }
+
       // C. Nếu có khớp trực tiếp trong từ điển (dictMatches)
       if (dictMatches.length > 0 && msg.length <= 25) {
         const lines = dictMatches.slice(0, 3).map((d) => {

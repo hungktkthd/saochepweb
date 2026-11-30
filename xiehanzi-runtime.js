@@ -536,6 +536,13 @@ select[aria-label="Cấp HSK"] {
 }
 select[aria-label="Cấp HSK"]::picker-icon,
 #xhz-browse-sort::picker-icon { display: none !important; }
+div[role="radiogroup"][aria-label="Cấp HSK 3.0"] {
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)) !important;
+}
+div[role="radiogroup"][aria-label="Cấp HSK 3.0"] > button[role="radio"] > span:first-child {
+  white-space: nowrap !important;
+  font-size: 14px !important;
+}
 header[data-site-header="true"] { z-index: 58 !important; }
 #xhz-dynamic-page-root { position: relative; z-index: 1; }
 body:has(#xhz-dynamic-page-root) main#noi-dung-chinh,
@@ -5144,6 +5151,35 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           bdSrc.includes('loading="eager"')
         );
       });
+      await runCheck('w56-voice-turn-honest-silence-and-real-scoring', async () => {
+        const prevLast = window.__xhzLastRecSession;
+        const prevAct = window.__xhzActiveRecSession;
+        window.__xhzLastRecSession = null;
+        window.__xhzActiveRecSession = null;
+        const sseSilent = await (await fetch('/v2/companion/voice/turn?targetHanzi=' + encodeURIComponent('你好'), { method: 'POST' })).text();
+        const sseSpoken = await (await fetch('/v2/companion/voice/turn?targetHanzi=' + encodeURIComponent('你好') + '&spoken=' + encodeURIComponent('你好'), { method: 'POST' })).text();
+        window.__xhzLastRecSession = prevLast;
+        window.__xhzActiveRecSession = prevAct;
+        return Boolean(
+          sseSilent.includes('"score":0') &&
+          sseSilent.includes('"noSpeech":true') &&
+          sseSpoken.includes('"score":95')
+        );
+      });
+      await runCheck('w56-luyen-go-hsk-radiogroup-nowrap-css', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('div[role="radiogroup"][aria-label="Cấp HSK 3.0"]') &&
+          txt.includes('minmax(74px, 1fr)') &&
+          txt.includes('white-space: nowrap !important;')
+        );
+      });
+      await runCheck('w56-notebook-add-input-width-225px', () => {
+        const nbSrc = typeof renderNotebookCollectionPage === 'function' ? renderNotebookCollectionPage.toString() : '';
+        return Boolean(nbSrc.includes('width:225px;max-width:100%'));
+      });
     } finally {
       window.__xhzDiagRunning = false;
       diagKeys.forEach(k => {
@@ -7045,20 +7081,69 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const pickedUser = targetHanzi
           ? { text: targetHanzi, pinyin: targetPinyin || '' }
           : userSamples[(Math.max(1, turnIdx) - 1) % userSamples.length];
-        const spokenForTurn = urlObj.searchParams.has('spoken') || urlObj.searchParams.has('transcript')
-          ? spokenParam
-          : pickedUser.text;
+        const hasSpokenParam = urlObj.searchParams.has('spoken') || urlObj.searchParams.has('transcript');
+        let spokenForTurn = hasSpokenParam ? spokenParam : '';
+        let vtAlts = [];
+        let vtConf = 0;
+        let vtSrSupported = hasSpokenParam;
+        let vtHasTranscript = hasSpokenParam;
+        let vtAcoustic = null;
+
+        if (!hasSpokenParam) {
+          const recSess = window.__xhzLastRecSession || window.__xhzActiveRecSession;
+          if (recSess && (Date.now() - (recSess.endedAt || recSess.startedAt || 0) < 20000)) {
+            if (!recSess.finalized && recSess.finalPromise) {
+              await Promise.race([recSess.finalPromise, new Promise(r => setTimeout(r, 450))]);
+            }
+            spokenForTurn = (recSess.finalTranscript || recSess.interimTranscript || '').trim();
+            vtAlts = Array.isArray(recSess.alternatives) ? recSess.alternatives : [];
+            vtConf = Number(recSess.confidence) || 0;
+            vtSrSupported = Boolean(recSess.srSupported && !recSess.srError);
+            vtHasTranscript = Boolean(recSess.srSupported && !recSess.srError);
+            vtAcoustic = {
+              durationMs: recSess.durationMs || 0,
+              rmsPeak: recSess.rmsPeak || 0,
+              rmsAvg: recSess.rmsAvg || 0,
+              activeSpeechMs: recSess.activeSpeechMs || 0,
+              isSilent: Boolean(recSess.isSilent)
+            };
+          } else {
+            spokenForTurn = '';
+            vtSrSupported = false;
+            vtHasTranscript = true;
+            vtAcoustic = { durationMs: 0, rmsPeak: 0, rmsAvg: 0, activeSpeechMs: 0, isSilent: true };
+          }
+        }
+
         const vtGrade = gradeChinesePronunciation({
           expectedHanzi: targetHanzi || pickedUser.text,
           expectedPinyin: targetPinyin || pickedUser.pinyin,
           transcriptHeard: spokenForTurn,
-          hasTranscriptField: true,
+          alternatives: vtAlts,
+          confidence: vtConf,
+          acoustic: vtAcoustic,
+          srSupported: vtSrSupported,
+          hasTranscriptField: vtHasTranscript,
           charPinyinMap: await getCharPinyinMap()
         });
-        events.push(`event: heard\ndata: ${JSON.stringify({ text: spokenForTurn, pinyin: pickedUser.pinyin })}\n\n`);
-        events.push(`event: grade\ndata: ${JSON.stringify({ score: vtGrade.score, syllables: vtGrade.syllables })}\n\n`);
-        replyObj = aiReplies[turnIdx % aiReplies.length];
-        if (vtGrade.score > 0) {
+        const noSpeech = Boolean(vtGrade.isSilent || vtGrade.errorCode === 'NO_SPEECH');
+        events.push(`event: heard\ndata: ${JSON.stringify({ text: vtGrade.transcriptHeard || spokenForTurn || '', pinyin: vtGrade.score >= 60 ? pickedUser.pinyin : '' })}\n\n`);
+        events.push(`event: grade\ndata: ${JSON.stringify({ score: vtGrade.score, syllables: vtGrade.syllables, noSpeech, unverified: Boolean(vtGrade.unverified), feedback: vtGrade.feedback })}\n\n`);
+
+        if (noSpeech || (!vtGrade.unverified && vtGrade.score === 0)) {
+          replyObj = {
+            text: '不好意思，我刚才没听清楚。你可以靠近麦克风再大声说一遍吗？',
+            pinyin: 'Bù hǎoyìsi, wǒ gāngcái méi tīng qīngchu. Nǐ kěyǐ kàojìn màikèfēng zài dàshēng shuō yíbiàn ma?'
+          };
+        } else if (!vtGrade.unverified && vtGrade.score < 60) {
+          replyObj = {
+            text: '我听到你说的话了，不过有几个声调还不太清楚。我们再慢一点练习一次吧！',
+            pinyin: 'Wǒ tīngdào nǐ shuō de huà le, búguò yǒu jǐ gè shēngdiào hái bú tài qīngchu. Wǒmen zài màn yìdiǎn liànxí yícì ba!'
+          };
+        } else {
+          replyObj = aiReplies[turnIdx % aiReplies.length];
+        }
+        if (vtGrade.score > 0 && !vtGrade.isSilent && !vtGrade.unverified) {
           try {
             recordStudyProgress({
               voiceInc: 1,
@@ -7069,15 +7154,15 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
             });
           } catch (_) {}
         }
+        if (stageKey && vtGrade.score >= 60) {
+          const doneMissions = turnIdx >= 2 ? ['m1', 'm2'] : turnIdx >= 1 ? ['m1'] : [];
+          events.push(`event: mission\ndata: ${JSON.stringify({ completedIds: doneMissions })}\n\n`);
+        }
       }
 
       events.push(`event: sentence\ndata: ${JSON.stringify({ i: 0, text: replyObj.text, pinyin: replyObj.pinyin, lang: 'zh' })}\n\n`);
       events.push(`event: sentence_end\ndata: {"i":0}\n\n`);
       events.push(`event: suggest\ndata: ${JSON.stringify({ items: suggestSets[turnIdx % suggestSets.length] })}\n\n`);
-      if (stageKey) {
-        const doneMissions = turnIdx >= 2 ? ['m1', 'm2'] : turnIdx >= 1 ? ['m1'] : [];
-        events.push(`event: mission\ndata: ${JSON.stringify({ completedIds: doneMissions })}\n\n`);
-      }
       events.push(`event: quota\ndata: ${JSON.stringify({ secondsLeft: Math.max(600, 900 - turnIdx * 15), capSeconds: 1800, voice: 'allowed' })}\n\n`);
       events.push(`event: done\ndata: {}\n\n`);
 
@@ -15720,7 +15805,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;align-items:center;">
             <input id="xhz-nb-search" type="search" aria-label="Tìm từ trong bộ sưu tập sổ tay" placeholder="Tìm chữ Hán, Pinyin, nghĩa..." style="flex:1;min-width:180px;padding:10px 14px;border-radius:12px;border:1px solid #d6d3d1;font-size:14px;" />
             <form id="xhz-nb-add-form" style="display:flex;gap:8px;flex-wrap:wrap;">
-              <input id="xhz-nb-add-input" type="text" maxlength="20" aria-label="Nhập chữ Hán để thêm nhanh vào sổ tay" placeholder="Thêm chữ Hán (vd: 努力)..." style="width:190px;max-width:100%;padding:10px 12px;border-radius:12px;border:1px solid #d6d3d1;font-size:13.5px;" />
+              <input id="xhz-nb-add-input" type="text" maxlength="20" aria-label="Nhập chữ Hán để thêm nhanh vào sổ tay" placeholder="Thêm chữ Hán (vd: 努力)..." style="width:225px;max-width:100%;padding:10px 12px;border-radius:12px;border:1px solid #d6d3d1;font-size:13.5px;" />
               <button type="submit" style="padding:10px 16px;border-radius:12px;border:none;background:#4f46e5;color:#fff;font-weight:800;cursor:pointer;font-size:13px;">+ Lưu vào sổ tay</button>
             </form>
           </div>
