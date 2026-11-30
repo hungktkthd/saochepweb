@@ -685,6 +685,7 @@ html.dark body:has(#xhz-dict-video-wrap) header[data-site-header="true"] {
 .dark #xhz-dynamic-page-root [style*="background:#d9f2ef"],
 .dark #xhz-dynamic-page-root [style*="background:#edf6f5"],
 .dark #xhz-dynamic-page-root [style*="background:#d7ebe9"],
+.dark #xhz-dynamic-page-root [style*="background: rgb(242, 251, 250)"],
 .dark #xhz-dynamic-page-root .xhz-rev-quiz-row {
   background: #1a2138 !important; color: #e2e8f0 !important; border-color: rgba(148,163,184,.22) !important;
 }
@@ -703,7 +704,8 @@ html.dark body:has(#xhz-dict-video-wrap) header[data-site-header="true"] {
 .dark #xhz-dynamic-page-root [style*="color: rgb(68, 64, 60)"],
 .dark #xhz-dynamic-page-root [style*="color:#57534e"],
 .dark #xhz-dynamic-page-root [style*="color: rgb(87, 83, 78)"],
-.dark #xhz-dynamic-page-root [style*="color:#78716c"] { color: #cbd5e1 !important; }
+.dark #xhz-dynamic-page-root [style*="color:#78716c"],
+.dark #xhz-dynamic-page-root [style*="color: rgb(120, 113, 108)"] { color: #cbd5e1 !important; }
 header.thay-do-landing_hero__Pqn_q,
 header.thay-do-landing_hero__Pqn_q h1,
 .thay-do-landing_hook__ykd2f,
@@ -732,7 +734,9 @@ main a[href^="mailto:"] {
   color: #2dd4bf !important;
 }
 .dark #xhz-dynamic-page-root [style*="color:#b45309"]:not(button),
-.dark #xhz-dynamic-page-root [style*="color: #b45309"]:not(button) {
+.dark #xhz-dynamic-page-root [style*="color: #b45309"]:not(button),
+.dark #xhz-dynamic-page-root [style*="color: rgb(180, 83, 9)"]:not(button),
+.dark #xhz-dynamic-page-root [style*="color: rgb(217, 119, 6)"]:not(button) {
   color: #fbbf24 !important;
 }
 .dark #xhz-dynamic-page-root input,
@@ -747,6 +751,7 @@ main a[href^="mailto:"] {
   background: rgba(79,70,229,.22) !important; color: #e0e7ff !important; border-color: rgba(129,140,248,.38) !important;
 }
 .dark #xhz-dynamic-page-root [style*="background:#fffbeb"],
+.dark #xhz-dynamic-page-root [style*="background: rgb(255, 251, 235)"],
 .dark #xhz-dynamic-page-root [style*="background:#fef3c7"],
 .dark #xhz-dynamic-page-root [style*="background: rgb(254, 243, 199)"],
 .dark #xhz-dynamic-page-root [style*="background:#fff7ed"],
@@ -801,6 +806,16 @@ main a[href^="mailto:"] {
 .dark #xhz-dynamic-page-root [style*="color:#b45309"],
 .dark #xhz-dynamic-page-root [style*="color:#c2410c"],
 .dark #xhz-dynamic-page-root [style*="color:#9a3412"] { color: #fcd34d !important; }
+.dark #xhz-dynamic-page-root [style*="border-right:1px solid #f5f5f4"],
+.dark #xhz-dynamic-page-root [style*="border-top:1px solid #f5f5f4"],
+.dark #xhz-dynamic-page-root [style*="border-bottom:1px solid #f5f5f4"],
+.dark #xhz-dynamic-page-root [style*="border-top:1px solid #e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="border-bottom:1px solid #e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="border-right:1px solid #e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="border:1px solid #e7e5e4"],
+.dark #xhz-dynamic-page-root [style*="border:1px solid #d6d3d1"] {
+  border-color: rgba(148, 163, 184, 0.24) !important;
+}
 .dark #xhz-dynamic-page-root [style*="background:#e7e5e4"],
 .dark #xhz-dynamic-page-root [style*="background: #e7e5e4"],
 .dark #xhz-dynamic-page-root [style*="background: rgb(231, 229, 228)"],
@@ -5415,6 +5430,34 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       await runCheck('w60-srs-grade-bar-minmax-zero', () => {
         const rsSrc = typeof renderReviewSessionPage === 'function' ? renderReviewSessionPage.toString() : '';
         return Boolean(rsSrc.includes('repeat(4,minmax(0,1fr))'));
+      });
+      await runCheck('w61-dark-mode-hairline-dividers-and-rgb-states', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('border-right:1px solid #f5f5f4') &&
+          txt.includes('border-top:1px solid #f5f5f4') &&
+          txt.includes('color: rgb(180, 83, 9)') &&
+          txt.includes('background: rgb(242, 251, 250)')
+        );
+      });
+      await runCheck('w61-grammar-quiz-dark-verdict-styles-and-clean-btn', () => {
+        const gqSrc = typeof renderGrammarQuizRunPage === 'function' ? renderGrammarQuizRunPage.toString() : '';
+        return Boolean(
+          gqSrc.includes('.dark .xhz-gq-opt.is-correct') &&
+          gqSrc.includes('.dark .xhz-gq-opt.is-wrong') &&
+          !gqSrc.includes("btn.type = 'button'; btn.innerHTML")
+        );
+      });
+      await runCheck('w61-lcp-stage-fetchpriority-and-petal-bounds', () => {
+        const stSrc = typeof buildPageExperienceStage === 'function' ? buildPageExperienceStage.toString() : '';
+        const petSrc = window.__xhzStudioFx && typeof window.__xhzStudioFx.syncAmbientPetals === 'function' ? window.__xhzStudioFx.syncAmbientPetals.toString() : '';
+        return Boolean(
+          stSrc.includes('fetchpriority="high"') &&
+          petSrc &&
+          !petSrc.includes("left: '95%'")
+        );
       });
     } finally {
       window.__xhzDiagRunning = false;
@@ -11901,6 +11944,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         .dark .xhz-gq-opt:hover { border-color: #2dd4bf !important; background: #232c4a !important; }
         .dark .xhz-gq-opt-letter { background: #0f1526 !important; border-color: rgba(148, 163, 184, 0.35) !important; color: #cbd5e1 !important; }
         .dark .xhz-gq-opt.is-selected { border-color: #2dd4bf !important; background: rgba(13, 148, 136, 0.22) !important; color: #5eead4 !important; }
+        .dark .xhz-gq-opt.is-correct { border-color: #34d399 !important; background: rgba(16, 185, 129, 0.22) !important; color: #a7f3d0 !important; }
+        .dark .xhz-gq-opt.is-wrong { border-color: #fb7185 !important; background: rgba(225, 29, 72, 0.22) !important; color: #fecdd3 !important; }
         .dark .xhz-gq-nav-btn { background: #1a2138 !important; color: #cbd5e1 !important; }
         .dark .xhz-gq-nav-btn.is-current { border-color: #2dd4bf !important; background: rgba(13, 148, 136, 0.26) !important; color: #f8fafc !important; }
         .dark .xhz-gq-nav-btn.is-answered { background: #0d9488 !important; color: #ffffff !important; }
@@ -12108,7 +12153,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           btn.className = 'xhz-gq-opt';
           btn.dataset.key = optKey;
           btn.dataset.correct = isThisCorrect ? '1' : '0';
-          btn.type = 'button'; btn.innerHTML = `<span class="xhz-gq-opt-letter">${escapeHtml(letter)}</span><span>${escapeHtml(optLabel)}</span>`;
+          btn.innerHTML = `<span class="xhz-gq-opt-letter">${escapeHtml(letter)}</span><span>${escapeHtml(optLabel)}</span>`;
           btn.onclick = () => {
             if (isSubmitted) return;
             currentIdx = idx;
@@ -20820,8 +20865,8 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           { ico: '🌸', left: '37%', dur: '15s', del: '-9s', size: '13px' },
           { ico: '⭐', left: '54%', dur: '21s', del: '-3s', size: '11px' },
           { ico: '🌸', left: '72%', dur: '17s', del: '-12s', size: '15px' },
-          { ico: '✨', left: '88%', dur: '18s', del: '-7s', size: '12px' },
-          { ico: '🌸', left: '95%', dur: '14s', del: '-2s', size: '13px' }
+          { ico: '✨', left: '80%', dur: '18s', del: '-7s', size: '12px' },
+          { ico: '🌸', left: '85%', dur: '14s', del: '-2s', size: '13px' }
         ];
         layer.innerHTML = seeds.map(s =>
           '<span class="htq-petal" style="left:' + s.left + ';--dur:' + s.dur + ';--del:' + s.del + ';font-size:' + s.size + ';">' + s.ico + '</span>'
@@ -21526,7 +21571,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       '<div class="htq-stage-shell">' +
         '<div class="htq-stage-grid">' +
           '<div class="htq-stage-visual">' +
-            '<img class="htq-stage-bg" src="' + cfg.banner + '" alt="' + escapeHtml(cfg.title) + '" loading="eager" decoding="async" />' +
+            '<img class="htq-stage-bg" src="' + cfg.banner + '" alt="' + escapeHtml(cfg.title) + '" loading="eager" fetchpriority="high" decoding="async" />' +
             '<button type="button" id="htq-stage-collapse-btn" class="htq-stage-toggle-btn" title="Thu gọn thanh hoạt động">Thu gọn ▴</button>' +
             '<div class="htq-stage-visual-scrim">' +
               '<div style="min-width:0;">' +
