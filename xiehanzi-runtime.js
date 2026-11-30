@@ -487,6 +487,52 @@ html.dark #xhz-quick-tools-bar a,
 html.dark #xhz-quick-tools-bar button:not(#xhz-qt-print):not(#xhz-pdf-print-btn) {
   background: #1a2138 !important; color: #e2e8f0 !important; border-color: rgba(129,140,248,.34) !important;
 }
+footer a[aria-label="Cộng đồng Facebook"],
+footer a[aria-label="Nhắn tin Messenger"],
+footer a[aria-label="Kênh YouTube"],
+footer div:has(> a[aria-label="Cộng đồng Facebook"]),
+a[href*="facebook.com/122245242482560443"] {
+  display: none !important;
+}
+html.dark #xhz-safe-delete-panel {
+  background: rgba(225, 29, 72, 0.16) !important;
+  border-color: rgba(251, 113, 133, 0.38) !important;
+  color: #fecdd3 !important;
+}
+html.dark #xhz-safe-delete-panel p { color: #fda4af !important; }
+html.dark #xhz-safe-delete-panel #xhz-del-backup-btn {
+  background: #13182b !important;
+  color: #5eead4 !important;
+  border-color: rgba(45, 212, 191, 0.45) !important;
+}
+html.dark #xhz-user-auth-banner {
+  background: #13182b !important;
+  border-color: rgba(129, 140, 248, 0.28) !important;
+  color: #f8fafc !important;
+}
+html.dark #xhz-user-auth-banner [style*="color:#1c1917"] { color: #f8fafc !important; }
+html.dark #xhz-user-auth-banner [style*="color:#57534e"] { color: #cbd5e1 !important; }
+html.dark #xhz-user-auth-banner #xhz-cloud-sync-btn {
+  background: #1a2138 !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(129, 140, 248, 0.34) !important;
+}
+html.dark #xhz-user-auth-banner #xhz-direct-logout-btn {
+  background: rgba(225, 29, 72, 0.20) !important;
+  color: #fca5a5 !important;
+  border-color: rgba(251, 113, 133, 0.40) !important;
+}
+html.dark #xhz-guest-migration-card {
+  background: rgba(13, 148, 136, 0.18) !important;
+  border-color: rgba(45, 212, 191, 0.38) !important;
+  color: #ccfbf1 !important;
+}
+html.dark #xhz-guest-migration-card #xhz-guest-mig-desc { color: #99f6e4 !important; }
+html.dark #xhz-guest-migration-card #xhz-btn-dismiss-guest {
+  background: #13182b !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(45, 212, 191, 0.38) !important;
+}
 div:has(> div > div > select[aria-label="Cấp HSK"]) {
   max-width: min(1040px, 100%) !important;
 }
@@ -5215,6 +5261,48 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           txt.includes('.dark #htq-page-stage [style*="color:#4f46e5"]') &&
           txt.includes('.dark #htq-page-stage [style*="color:#be185d"]') &&
           txt.includes('.dark #htq-studio-workspace [style*="color:#be185d"]')
+        );
+      });
+      await runCheck('w58-sw-offline-503-and-pathname-fallback', async () => {
+        const swTxt = await (await fetch('/sw.js')).text();
+        return Boolean(
+          swTxt.includes('htq-studio-v58') &&
+          swTxt.includes("cached || new Response('', { status: 503 })") &&
+          swTxt.includes('caches.match(url.pathname)') &&
+          swTxt.includes(".catch(() => new Response('', { status: 503 }))")
+        );
+      });
+      await runCheck('w58-footer-social-cleanup-and-legacy-fb-hidden', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        const scSrc = typeof scrubBrandingAndLogos === 'function' ? scrubBrandingAndLogos.toString() : '';
+        return Boolean(
+          txt.includes('footer a[aria-label="Cộng đồng Facebook"]') &&
+          txt.includes('facebook.com/122245242482560443') &&
+          scSrc.includes('Gửi góp ý (Messenger)') &&
+          scSrc.includes('Trạng thái hệ thống')
+        );
+      });
+      await runCheck('w58-dark-mode-account-panels-and-runner-selection', () => {
+        injectStudioV14FxStyles();
+        ensureLessonRunnerAssets();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        const lrSrc = typeof ensureLessonRunnerAssets === 'function' ? ensureLessonRunnerAssets.toString() : '';
+        return Boolean(
+          txt.includes('html.dark #xhz-safe-delete-panel') &&
+          txt.includes('html.dark #xhz-user-auth-banner') &&
+          txt.includes('html.dark #xhz-guest-migration-card') &&
+          lrSrc.includes('.lp-card.is-selected') &&
+          lrSrc.includes('[style*="color:#92400e"]')
+        );
+      });
+      await runCheck('w58-runner-roleplay-uses-surface-var-and-selected-class', () => {
+        const srSrc = typeof renderStudyStageOrRunPage === 'function' ? renderStudyStageOrRunPage.toString() : '';
+        return Boolean(
+          srSrc.includes("lp-card ${sel ? 'is-selected' : ''}") &&
+          !srSrc.includes('background:#faf8f4;')
         );
       });
     } finally {
@@ -17101,6 +17189,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           color: #f8fafc !important;
           border-color: rgba(129, 140, 248, 0.28) !important;
         }
+        html.dark #xhz-lesson-runner-root .lp-card.is-selected {
+          background: rgba(79, 70, 229, 0.26) !important;
+          border-color: #818cf8 !important;
+        }
+        html.dark #xhz-lesson-runner-root [style*="color:#92400e"] { color: #fcd34d !important; }
+        html.dark #xhz-lesson-runner-root [style*="color:#dc2626"] { color: #f87171 !important; }
+        html.dark #xhz-lesson-runner-root [style*="color:#4f46e5"] { color: #a5b4fc !important; }
+        html.dark #xhz-lesson-runner-root [style*="color:#ea580c"] { color: #fb923c !important; }
       `;
       document.head.appendChild(st);
     }
@@ -18832,7 +18928,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const choices = Array.isArray(p.choices) ? p.choices : [];
         const pickedChoice = choices.find(c => c.id === state.roleplayChoiceId) || choices[0] || {};
         const checklistHtml = Array.isArray(p.checklist) && p.checklist.length > 0
-          ? `<div class="lp-card" style="padding:12px 14px;background:#faf8f4;">
+          ? `<div class="lp-card" style="padding:12px 14px;background:var(--lp-surface-2);">
               <div style="font-size:12px;font-weight:800;color:var(--lp-ink-2);text-transform:uppercase;margin-bottom:6px;">Nhiệm vụ nhập vai</div>
               ${p.checklist.map(c => `
                 <div style="font-size:13px;padding:3px 0;font-weight:${c.id === p.checklistId ? '800' : '500'};color:${c.id === p.checklistId ? 'var(--lp-blue)' : 'var(--lp-ink-2)'};">
@@ -18864,7 +18960,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
                 const sel = c.id === pickedChoice.id;
                 const cAudio = (c.audio && c.audio.url) || '';
                 return `
-                  <div class="lp-card" style="padding:12px 16px;border-width:2px;border-color:${sel ? 'var(--lp-blue)' : 'var(--lp-border)'};background:${sel ? '#eff6ff' : 'var(--lp-surface)'};display:flex;align-items:center;gap:12px;cursor:pointer;" data-rp-choice="${c.id}">
+                  <div class="lp-card ${sel ? 'is-selected' : ''}" style="padding:12px 16px;border-width:2px;border-color:${sel ? 'var(--lp-blue)' : 'var(--lp-border)'};background:${sel ? '#eff6ff' : 'var(--lp-surface)'};display:flex;align-items:center;gap:12px;cursor:pointer;" data-rp-choice="${c.id}">
                     <button type="button" class="lp-audio-btn small" data-play-text="${c.hanzi || ''}" data-play-url="${cAudio}" aria-label="Nghe gợi ý">${speakerSvg}</button>
                     <div style="min-width:0;flex:1;">
                       <div lang="zh" class="lp-hanzi" style="font-size:22px;font-weight:800;color:var(--lp-ink);">${c.hanzi || ''}</div>
@@ -20315,7 +20411,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
       // Hide old third-party app badges, QR boxes, and XieHanzi external brand social links
       target.querySelectorAll(
-        'a[href*="facebook.com/xiehanzi"], a[href*="m.me/xiehanzi"], a[href*="youtube.com/@xiehanzi"], a[href*="status.xiehanzi.com"], ' +
+        'a[href*="facebook.com/xiehanzi"], a[href*="facebook.com/122245242482560443"], a[href*="m.me/xiehanzi"], a[href*="youtube.com/@xiehanzi"], a[href*="status.xiehanzi.com"], ' +
         '[data-phone-float="invite"], a[href*="apps.apple.com"], [data-platform="android"], [data-platform="ios"], img[src*="tai-app-qr"]'
       ).forEach(el => {
         if (el.tagName === 'IMG') {
@@ -20332,6 +20428,32 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           const li = el.closest('li');
           if (li) li.style.setProperty('display', 'none', 'important');
           else el.style.setProperty('display', 'none', 'important');
+        }
+      });
+
+      target.querySelectorAll('footer a').forEach(a => {
+        const href = String(a.getAttribute('href') || '');
+        const label = String(a.textContent || '').trim();
+        const aria = String(a.getAttribute('aria-label') || '').trim();
+        if (aria === 'Cộng đồng Facebook' || aria === 'Nhắn tin Messenger' || aria === 'Kênh YouTube') {
+          a.style.setProperty('display', 'none', 'important');
+          return;
+        }
+        if (/^https:\/\/hoctiengtrungquoc\.vercel\.app(\/lien-he)?\/?$/i.test(href)) {
+          if (label === 'Theo dõi Facebook' || label === 'YouTube') {
+            const li = a.closest('li');
+            if (li) li.style.setProperty('display', 'none', 'important');
+            else a.style.setProperty('display', 'none', 'important');
+          } else if (label === 'Gửi góp ý (Messenger)') {
+            a.textContent = 'Gửi góp ý';
+            a.setAttribute('href', '/lien-he');
+            a.removeAttribute('target');
+            a.removeAttribute('rel');
+          } else if (label.includes('Trạng thái hệ thống')) {
+            a.setAttribute('href', '/kho-du-lieu');
+            a.removeAttribute('target');
+            a.removeAttribute('rel');
+          }
         }
       });
 
