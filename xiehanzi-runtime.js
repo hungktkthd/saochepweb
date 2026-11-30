@@ -761,6 +761,19 @@ main a[href^="mailto:"] {
 .dark #xhz-dynamic-page-root [style*="color: rgb(79, 70, 229)"]:not(button):not([style*="background:#4f46e5"]) { color: #a5b4fc !important; }
 .dark .htq-buddy-bubble [style*="color:#4338ca"] { color: #c7d2fe !important; }
 .dark .htq-buddy-bubble [style*="rgba(254,243,199"] { background: rgba(79,70,229,.22) !important; border-color: rgba(129,140,248,.34) !important; }
+.dark #htq-page-stage [style*="color:#4f46e5"]:not(button):not([style*="background:#4f46e5"]),
+.dark #htq-page-stage [style*="color:#4338ca"]:not(button),
+.dark #htq-studio-workspace [style*="color:#4f46e5"]:not(button),
+.dark #htq-studio-workspace [style*="color:#4338ca"]:not(button) { color: #a5b4fc !important; }
+.dark #htq-page-stage [style*="color:#be185d"],
+.dark #htq-page-stage [style*="color:#be123c"],
+.dark #htq-page-stage [style*="color:#e11d48"],
+.dark #htq-studio-workspace [style*="color:#be185d"],
+.dark #htq-studio-workspace [style*="color:#be123c"] { color: #f472b6 !important; }
+.dark #htq-page-stage [style*="color:#0d9488"]:not(button),
+.dark #htq-page-stage [style*="color:#0f766e"]:not(button),
+.dark #htq-studio-workspace [style*="color:#0d9488"]:not(button),
+.dark #htq-studio-workspace [style*="color:#0f766e"]:not(button) { color: #2dd4bf !important; }
 .htq-buddy-fab {
   pointer-events: auto; position: relative; width: 40px; height: 40px; padding: 0; border-radius: 999px;
   border: 2px solid #fff; cursor: pointer; background: linear-gradient(135deg, #fde68a, #fbcfe8 55%, #a5f3fc);
@@ -3388,7 +3401,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `hoctiengtrungquoc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `hoctiengtrungquoc-backup-${toLocalIsoDate()}.json`;
         document.body.appendChild(a);
         a.click();
         setTimeout(() => {
@@ -3519,7 +3532,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `hoctiengtrungquoc-tu-vung-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `hoctiengtrungquoc-tu-vung-${toLocalIsoDate()}.csv`;
         document.body.appendChild(a);
         a.click();
         setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch (_) {} }, 500);
@@ -3530,7 +3543,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
 
   window.__xhzRunDiagnostics = async function () {
     const studyKey = typeof getStudyStateStorageKey === 'function' ? getStudyStateStorageKey() : 'httq_state:guest';
-    const todayDiagKey = 'httq_daily_steps_' + new Date().toISOString().slice(0, 10);
+    const todayDiagKey = 'httq_daily_steps_' + toLocalIsoDate();
     const diagKeys = [
       'httq_progress_v2', 'httq_done_stages', 'httq_done_activities',
       'httq_curr_learned_words', 'httq_learned_grammar', 'httq_user_mistakes',
@@ -5180,6 +5193,30 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const nbSrc = typeof renderNotebookCollectionPage === 'function' ? renderNotebookCollectionPage.toString() : '';
         return Boolean(nbSrc.includes('width:225px;max-width:100%'));
       });
+      await runCheck('w57-play-pronunciation-single-channel-and-zh-voice', () => {
+        const ppSrc = typeof playPronunciation === 'function' ? playPronunciation.toString() : '';
+        return Boolean(
+          ppSrc.includes('__xhzPlaySeq') &&
+          ppSrc.includes('__xhzCurrentAudio') &&
+          ppSrc.includes('getVoices')
+        );
+      });
+      await runCheck('w57-zero-utc-date-slices-in-runtime', async () => {
+        const rt = await (await fetch('/xiehanzi-runtime.js')).text();
+        const p1 = 'new Date()' + '.toISOString().slice(0, 10)';
+        const p2 = '86400000)' + '.toISOString().slice(0, 10)';
+        return Boolean(!rt.includes(p1) && !rt.includes(p2));
+      });
+      await runCheck('w57-dark-mode-stage-and-workspace-contrast', () => {
+        injectStudioV14FxStyles();
+        const fx = document.getElementById('htq-v14-fx-css');
+        const txt = fx ? fx.textContent : '';
+        return Boolean(
+          txt.includes('.dark #htq-page-stage [style*="color:#4f46e5"]') &&
+          txt.includes('.dark #htq-page-stage [style*="color:#be185d"]') &&
+          txt.includes('.dark #htq-studio-workspace [style*="color:#be185d"]')
+        );
+      });
     } finally {
       window.__xhzDiagRunning = false;
       diagKeys.forEach(k => {
@@ -6637,8 +6674,12 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         const bucket = selected => selected.reduce((counts, card) => { counts[card.skill === 'sound' ? 'pinyin' : card.skill] = (counts[card.skill === 'sound' ? 'pinyin' : card.skill] || 0) + 1; return counts; }, { meaning: 0, pinyin: 0 });
         const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
         const forecast = Array.from({ length: 7 }, (_, offset) => {
-          const day = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
-          const due = cards.filter(card => card.dueAt && (offset === 0 ? card.dueAt.slice(0, 10) <= day : card.dueAt.slice(0, 10) === day)).length;
+          const day = toLocalIsoDate(new Date(Date.now() + offset * 86400000));
+          const due = cards.filter(card => {
+            if (!card.dueAt) return false;
+            const cardDay = toLocalIsoDate(new Date(card.dueAt));
+            return offset === 0 ? cardDay <= day : cardDay === day;
+          }).length;
           return { day, due, minutes: Math.ceil(due / 3), heavy: due >= 15 };
         });
         return jsonResponse({ dueNow: bucket(cards.filter(card => card.dueAt && Date.parse(card.dueAt) <= Date.now())),
@@ -8420,14 +8461,14 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           recordStudyProgress({ minutes: 2, sessionInc: 1, gameScore: { game, score: pts } });
           return jsonResponse({ ...(miscDaily || {}), game, plays: 1, bestScore: Math.max(pts, prevBest || 0), myBestScore: Math.max(pts, prevBest || 0) });
         }
-        return jsonResponse({ ...(miscDaily || { date: new Date().toISOString().slice(0, 10), game, plays: 0 }), bestScore: prevBest, myBestScore: prevBest });
+        return jsonResponse({ ...(miscDaily || { date: toLocalIsoDate(), game, plays: 0 }), bestScore: prevBest, myBestScore: prevBest });
       }
       if (method === 'POST') {
         const round = game === 'tim-chu-trong-chu'
           ? await createTimChuRound('normal', 'daily', 0)
           : await createGhepChuRound('normal', 'daily', 0);
         return jsonResponse({
-          date: new Date().toISOString().slice(0, 10),
+          date: toLocalIsoDate(),
           game,
           plays: 1,
           bestScore: prevBest || 920,
@@ -8436,7 +8477,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         });
       }
       return jsonResponse({
-        date: new Date().toISOString().slice(0, 10),
+        date: toLocalIsoDate(),
         game,
         plays: prevBest ? 1 : 0,
         bestScore: prevBest,
@@ -8759,7 +8800,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     const gameLbMatch = p.match(/^\/v1\/games\/(?:(?!daily(?:[/-]|$))([^/]+)\/)?(?:daily[/-])?leaderboard/);
     if (gameLbMatch) {
       const game = gameLbMatch[1] || urlObj.searchParams.get('game') || 'ghep-chu';
-      const todayKey = new Date().toISOString().slice(0, 10);
+      const todayKey = toLocalIsoDate();
       const miscLb = ['chengyu', 'fireworks', 'hanzi-guess', 'pair-match'].includes(game)
         ? await loadLocalJson(`/data/misc/games-leaderboard-${game}.json`)
         : null;
@@ -10739,14 +10780,38 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
   }
 
   function playPronunciation(text, audioUrl, rate) {
+    window.__xhzPlaySeq = (window.__xhzPlaySeq || 0) + 1;
+    const mySeq = window.__xhzPlaySeq;
+    const prev = window.__xhzCurrentAudio;
+    if (prev) {
+      try {
+        prev.onerror = null;
+        prev.pause();
+        prev.currentTime = 0;
+      } catch (_) {}
+      window.__xhzCurrentAudio = null;
+    }
+    try {
+      if ('speechSynthesis' in window && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+
     const cleanText = String(text || '').replace(/[\r\n]+/g, ' ').trim();
     const cleanHz = cleanText.replace(/[^\u4e00-\u9fff]/g, '');
     const speakFallback = () => {
+      if (mySeq !== window.__xhzPlaySeq) return;
       if ('speechSynthesis' in window && cleanText) {
         try {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(cleanText);
           u.lang = 'zh-CN';
+          const voices = (typeof window.speechSynthesis.getVoices === 'function' ? window.speechSynthesis.getVoices() : []) || [];
+          const zhVoice =
+            voices.find(v => /^zh[-_]?cn$/i.test(v.lang || '')) ||
+            voices.find(v => /^zh[-_]?cn/i.test(v.lang || '')) ||
+            voices.find(v => /^zh/i.test(v.lang || ''));
+          if (zhVoice) u.voice = zhVoice;
           u.rate = rate ? Math.min(1, Math.max(0.5, rate)) : 0.9;
           window.speechSynthesis.speak(u);
         } catch (_) {}
@@ -10755,16 +10820,17 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
     let spoke = false;
     let wordTried = false;
     const speakOnce = () => {
-      if (spoke) return;
+      if (spoke || mySeq !== window.__xhzPlaySeq) return;
       spoke = true;
       speakFallback();
     };
     const tryWordAudioOrSpeak = () => {
-      if (wordTried) return;
+      if (wordTried || mySeq !== window.__xhzPlaySeq) return;
       wordTried = true;
       if (audioUrl !== 'tts' && cleanHz && cleanHz.length >= 2 && cleanHz.length <= 4) {
         try {
           const a = new window.Audio(rewriteMediaUrl(`https://static.xiehanzi.com/word_audios/${encodeURIComponent(cleanHz)}.mp3`));
+          window.__xhzCurrentAudio = a;
           if (rate) a.playbackRate = rate;
           a.onerror = speakOnce;
           a.play().catch(speakOnce);
@@ -10786,6 +10852,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
       if (!isMissingSingleCharMp3) {
         try {
           const a = new window.Audio(rewriteMediaUrl(audioUrl));
+          window.__xhzCurrentAudio = a;
           if (rate) a.playbackRate = rate;
           a.onerror = tryWordAudioOrSpeak;
           a.play().catch(tryWordAudioOrSpeak);
@@ -21586,7 +21653,7 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
           if (ed) ed.onclick = () => renderPlan(null);
           return;
         }
-        const defDate = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+        const defDate = toLocalIsoDate(new Date(Date.now() + 90 * 86400000));
         host.innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
             '<div style="font-size:13px;font-weight:800;">📅 Lập kế hoạch thi HSK cá nhân (đồng bộ tài khoản)</div>' +
