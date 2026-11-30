@@ -4920,6 +4920,19 @@ const SUPABASE_URL = 'https://skxgzzdunqloxxombtuc.supabase.co';
         else localStorage.setItem(k, prev);
         return Boolean(noDouble && ptSrc.includes('/v2/me/learning-profile'));
       });
+      await runCheck('w53-data-hygiene-and-canonical-parity', async () => {
+        const h5 = await loadLocalJson('/data/curriculums/hsk/lessons/hsk-5--bai-1-nhung-chi-tiet-cua-tinh-yeu.json');
+        const h5Str = h5 ? JSON.stringify(h5) : '';
+        const chYou = await lookupCharacter('有');
+        const hocHtml = await (await fetch('/hoc.html')).text();
+        const notFoundHtml = await (await fetch('/404.html')).text();
+        return Boolean(
+          h5 && !h5Str.includes('"SE' + 'O":') &&
+          chYou && String(chYou.meaningVi || chYou.m || '').includes('sở hữu') &&
+          hocHtml.includes('href="https://hoctiengtrungquoc.vercel.app/hoc"') &&
+          !notFoundHtml.includes('rel="canonical"')
+        );
+      });
     } finally {
       window.__xhzDiagRunning = false;
       diagKeys.forEach(k => {

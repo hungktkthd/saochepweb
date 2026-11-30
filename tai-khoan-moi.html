@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -148,8 +147,7 @@
       const { error } = await client.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo:
-            "https://hoctiengtrungquoc.vercel.app/tai-khoan"
+          redirectTo: window.location.origin + "/tai-khoan"
         }
       });
 
@@ -158,7 +156,7 @@
 
     function clearLocalAuthKeys() {
       try {
-        ["xiehanzi_access_token", "sb_access_token", "httq_user", "httq_user_id", "httq_real_auth"].forEach((k) => localStorage.removeItem(k));
+        ["xiehanzi_access_token", "sb_access_token", "sb_refresh_token", "httq_oauth_return_to", "sb-skxgzzdunqloxxombtuc-auth-token", "httq_user", "httq_user_id", "httq_real_auth"].forEach((k) => localStorage.removeItem(k));
       } catch (_e) {}
     }
 
@@ -188,7 +186,8 @@
           let currentStreak = 0;
           try {
             const prevUser = JSON.parse(localStorage.getItem("httq_user") || "{}");
-            const prevProg = JSON.parse(localStorage.getItem("httq_progress_v2") || "{}");
+            const scopedProgRaw = localStorage.getItem("httq_progress_v2:httq_state:user:" + user.id) || localStorage.getItem("httq_progress_v2") || "{}";
+            const prevProg = JSON.parse(scopedProgRaw);
             currentStreak = Number(prevProg.longestStreak || prevUser.streak || 0) || 0;
           } catch (_stErr) {}
           const userObj = {
@@ -205,6 +204,7 @@
           };
           localStorage.setItem("xiehanzi_access_token", session.access_token);
           localStorage.setItem("sb_access_token", session.access_token);
+          if (session.refresh_token) localStorage.setItem("sb_refresh_token", session.refresh_token);
           localStorage.setItem("httq_user", JSON.stringify(userObj));
           localStorage.setItem("httq_user_id", user.id);
           localStorage.setItem("httq_real_auth", "1");
